@@ -23,8 +23,6 @@
 # This configuration supports basic configuration using environment variables or an .env file
 # The following variables are supported:
 #
-# AIRFLOW_IMAGE_NAME           - Docker image name used to run Airflow.
-#                                Default: apache/airflow:3.4.0
 # AIRFLOW_UID                  - User ID in Airflow containers
 #                                Default: 50000
 # AIRFLOW_PROJ_DIR             - Base path to which all the files will be volumed.
@@ -46,13 +44,16 @@
 ---
 x-airflow-common:
   &airflow-common
-  # In order to add custom dependencies or upgrade provider distributions you can use your extended image.
-  # Comment the image line, place your Dockerfile in the directory where you placed the docker-compose.yaml
-  # and uncomment the "build" line below, Then run `docker-compose build` to build the images.
-  image: ${AIRFLOW_IMAGE_NAME:-apache/airflow:3.4.0}
-  # build: .
+  # Imagem própria (docker/Dockerfile): Airflow 3.4.0 + Astronomer Cosmos + dbt em venv.
+  # Só o airflow-init constrói (build + pull_policy: build, abaixo); os outros
+  # serviços usam a mesma imagem e nunca tentam baixá-la do Docker Hub. Assim há
+  # um build só (sem a colisão "already exists" de builds paralelos com a mesma
+  # tag) e todos os serviços rodam exatamente a mesma imagem.
+  image: pipeline-ans-saude-airflow:3.4.0
+  pull_policy: never
   env_file:
-    - ${ENV_FILE_PATH:-.env}
+    - path: ${ENV_FILE_PATH:-.env}
+      required: false
   environment:
     &airflow-common-env
     AIRFLOW__CORE__EXECUTOR: CeleryExecutor
@@ -91,7 +92,7 @@ x-airflow-common:
 
 services:
   postgres:
-    image: postgres:16
+    image: postgres:16.15
     environment:
       POSTGRES_USER: airflow
       POSTGRES_PASSWORD: airflow
@@ -108,7 +109,7 @@ services:
   redis:
     # Redis is limited to 7.2-bookworm due to licencing change
     # https://redis.io/blog/redis-adopts-dual-source-available-licensing/
-    image: redis:7.2-bookworm
+    image: redis:7.2.17-bookworm
     expose:
       - 6379
     healthcheck:
@@ -120,7 +121,7 @@ services:
     restart: always
     
   postgres-dw:
-    image: postgres:16
+    image: postgres:16.15
     environment:
       POSTGRES_USER: ${DW_USER:-ans}
       POSTGRES_PASSWORD: ${DW_PASSWORD:-ans}
@@ -223,6 +224,8 @@ services:
 
   airflow-init:
     <<: *airflow-common
+    build: ./docker
+    pull_policy: build
     entrypoint: /bin/bash
     # yamllint disable rule:line-length
     command:

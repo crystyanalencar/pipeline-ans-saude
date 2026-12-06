@@ -28,3 +28,15 @@ lista de DAGs vazia: as DAGs de exemplo foram desligadas
 (`AIRFLOW__CORE__LOAD_EXAMPLES: 'false'`), então só vão aparecer as DAGs do
 projeto. O menu lateral já mostra **Assets**, o agendamento orientado a dados
 do Airflow 3 que o pipeline vai usar.
+
+### 03. Imagem própria com versões fixadas
+
+![docker compose ps com a imagem própria e versões fixadas](03-imagem-propria-healthy.png)
+
+Os serviços do Airflow rodam a imagem construída a partir de
+`docker/Dockerfile` (Airflow 3.4.0 + Astronomer Cosmos 1.16.0 + dbt em venv
+separado em `/home/airflow/dbt_venv`), a mesma imagem em todos os serviços.
+Postgres e Redis com versão exata (`postgres:16.15`, `redis:7.2.17-bookworm`).
+Dentro do worker, `/home/airflow/dbt_venv/bin/dbt --version` confirma `dbt-core 1.12.8` e
+`dbt-postgres 1.11.0`: sem fixar o `dbt-core`, o pip tinha instalado um beta
+(`1.13.0-b1`).
