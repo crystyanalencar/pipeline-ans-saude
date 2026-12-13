@@ -64,6 +64,10 @@ x-airflow-common:
     AIRFLOW__CORE__FERNET_KEY: ${FERNET_KEY:-}
     AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'true'
     AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+    # Conexão com o banco do projeto (postgres-dw), lida pelo Airflow como
+    # Connection "ans_dw". Dentro da rede do compose o host é o nome do serviço
+    # e a porta é a interna (5432); a 5433 é só a publicada para o host.
+    AIRFLOW_CONN_ANS_DW: postgresql://${DW_USER:-ans}:${DW_PASSWORD:-ans}@postgres-dw:5432/ans
     AIRFLOW__CORE__EXECUTION_API_SERVER_URL: 'http://airflow-apiserver:8080/execution/'
     AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW__API_AUTH__JWT_SECRET:-airflow_jwt_secret}
     AIRFLOW__API_AUTH__JWT_ISSUER: ${AIRFLOW__API_AUTH__JWT_ISSUER:-airflow}
