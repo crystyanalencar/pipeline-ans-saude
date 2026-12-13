@@ -1,0 +1,16 @@
+# Conexão com o banco do projeto. Nenhum valor fica aqui: tudo vem das
+# variáveis DW_* definidas no docker-compose.yaml, as mesmas da Connection
+# "ans_dw" do Airflow. Sem padrão no env_var, uma variável ausente falha
+# na hora em vez de conectar em outro lugar.
+ans:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('DW_HOST') }}"
+      port: "{{ env_var('DW_PORT') | as_number }}"
+      dbname: "{{ env_var('DW_DB') }}"
+      user: "{{ env_var('DW_USER') }}"
+      password: "{{ env_var('DW_PASSWORD') }}"
+      schema: public
+      threads: 4

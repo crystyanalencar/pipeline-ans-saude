@@ -103,3 +103,12 @@ reiniciar nada.
 Para provar a idempotência, disparei a DAG de novo no mesmo dia: continuou com
 1.099 linhas, e o `_carregado_em` de todas passou para o horário da segunda
 execução.
+
+## Projeto dbt
+
+O dbt usa um `profiles.yml` dentro do projeto, que também serve ao Cosmos, para
+eu poder rodar `dbt debug`, `run` e `test` à mão no container, exatamente como
+o Airflow roda. Descartei montar o perfil pelo Cosmos a partir da conexão
+`ans_dw`, que evitaria repetir a credencial, mas deixaria o dbt sem perfil na
+linha de comando. Para não ter valores em dois lugares, o `profiles.yml` só lê
+variáveis `DW_*`, sem padrão, definidas no compose ao lado da conexão.

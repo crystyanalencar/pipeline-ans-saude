@@ -64,10 +64,16 @@ x-airflow-common:
     AIRFLOW__CORE__FERNET_KEY: ${FERNET_KEY:-}
     AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'true'
     AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
-    # Conexão com o banco do projeto (postgres-dw), lida pelo Airflow como
-    # Connection "ans_dw". Dentro da rede do compose o host é o nome do serviço
-    # e a porta é a interna (5432); a 5433 é só a publicada para o host.
+    # Banco do projeto (postgres-dw). Os mesmos valores alimentam a Connection
+    # "ans_dw" do Airflow e as variáveis lidas pelo profiles.yml do dbt, que
+    # não guarda nenhum valor. Dentro da rede do compose o host é o nome do
+    # serviço e a porta é a interna (5432); a 5433 é só a publicada para o host.
     AIRFLOW_CONN_ANS_DW: postgresql://${DW_USER:-ans}:${DW_PASSWORD:-ans}@postgres-dw:5432/ans
+    DW_HOST: postgres-dw
+    DW_PORT: '5432'
+    DW_DB: ans
+    DW_USER: ${DW_USER:-ans}
+    DW_PASSWORD: ${DW_PASSWORD:-ans}
     AIRFLOW__CORE__EXECUTION_API_SERVER_URL: 'http://airflow-apiserver:8080/execution/'
     AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW__API_AUTH__JWT_SECRET:-airflow_jwt_secret}
     AIRFLOW__API_AUTH__JWT_ISSUER: ${AIRFLOW__API_AUTH__JWT_ISSUER:-airflow}
@@ -89,6 +95,8 @@ x-airflow-common:
     # Arquivos baixados das fontes (CSV original de cada dia). Compartilhado
     # porque cada task pode rodar em um worker diferente.
     - ${AIRFLOW_PROJ_DIR:-.}/data:/opt/airflow/data
+    # Projeto dbt, executado pelo Cosmos e pelo dbt na linha de comando.
+    - ${AIRFLOW_PROJ_DIR:-.}/dbt:/opt/airflow/dbt
   user: "${AIRFLOW_UID:-50000}:0"
   depends_on:
     &airflow-common-depends-on

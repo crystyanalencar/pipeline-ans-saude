@@ -228,3 +228,4 @@ dbt/target/
 dbt/logs/
 dbt/dbt_packages/
 config/airflow.cfg
+dbt/.user.yml
