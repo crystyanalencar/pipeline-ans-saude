@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import csv
 from datetime import date, datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -34,6 +35,13 @@ COLUNAS = [
     "REPRESENTANTE", "CARGO_REPRESENTANTE", "REGIAO_DE_COMERCIALIZACAO",
     "DATA_REGISTRO_ANS",
 ]
+
+
+def conferir_cabecalho(cabecalho: list[str]) -> None:
+    """Falha se o cabeçalho não for o esperado (layout novo ou resposta que
+    não é o CSV, como uma página de manutenção)."""
+    if cabecalho != COLUNAS:
+        raise ValueError(f"Layout do cadop mudou: {cabecalho}")
 
 
 def data_de_carga() -> date:
@@ -78,6 +86,25 @@ def ingestao_cadop():
         resposta = requests.get(URL_CADOP, timeout=60)
         resposta.raise_for_status()
 
+        # A ANS reescreve o arquivo por volta das 06:30. Antes disso, ou num
+        # dia em que ela não publicar, o arquivo ainda é o de ontem: falhar
+        # deixa o retry tentar de novo, em vez de gravar a foto de ontem como
+        # se fosse a de hoje.
+        publicado = (
+            parsedate_to_datetime(resposta.headers["Last-Modified"])
+            .astimezone(FUSO)
+            .date()
+        )
+        if publicado != dia:
+            raise ValueError(
+                f"Arquivo publicado em {publicado}: ainda não é a foto de {dia}."
+            )
+
+        # Confere o cabeçalho antes de gravar: uma resposta inesperada não
+        # pode sobrescrever o CSV bom já guardado para o dia.
+        primeira_linha = (resposta.content.decode("utf-8").splitlines() or [""])[0]
+        conferir_cabecalho(next(csv.reader([primeira_linha], delimiter=";")))
+
         # Grava num temporário e renomeia: uma falha no meio não deixa um CSV
         # truncado com o nome definitivo.
         temporario = destino.with_suffix(".tmp")
@@ -90,10 +117,17 @@ def ingestao_cadop():
         """Grava a foto do dia em bronze.cadop, substituindo a do mesmo dia."""
         with open(arquivo["caminho"], encoding="utf-8", newline="") as f:
             leitor = csv.reader(f, delimiter=";")
-            cabecalho = next(leitor)
-            if cabecalho != COLUNAS:
-                raise ValueError(f"Layout do cadop mudou: {cabecalho}")
-            linhas = [linha + [arquivo["data_carga"]] for linha in leitor]
+            conferir_cabecalho(next(leitor))
+            linhas = []
+            for linha in leitor:
+                if not linha:
+                    continue  # linha em branco, comum no fim do arquivo
+                if len(linha) != len(COLUNAS):
+                    raise ValueError(
+                        f"Linha {leitor.line_num} com {len(linha)} colunas; "
+                        f"esperadas {len(COLUNAS)}."
+                    )
+                linhas.append(linha + [arquivo["data_carga"]])
         if not linhas:
             raise ValueError("Relatorio_cadop.csv veio sem operadoras.")
 
