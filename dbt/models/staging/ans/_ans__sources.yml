@@ -1,0 +1,29 @@
+version: 2
+
+sources:
+  - name: ans
+    description: >
+      Arquivos da ANS carregados pelo Airflow como vieram, com todas as
+      colunas em texto. A tipagem acontece na staging.
+    schema: bronze
+    tables:
+      - name: cadop
+        description: >
+          Cadastro de operadoras ativas (Relatorio_cadop.csv). Uma foto
+          completa por dia de carga, base do snapshot (CDC).
+        config:
+          loaded_at_field: _carregado_em
+          # Carga diária às 08:00: aviso se passar um dia sem carga, erro se
+          # passarem dois. Cada dia sem carga é uma foto do CDC perdida.
+          freshness:
+            warn_after: {count: 26, period: hour}
+            error_after: {count: 50, period: hour}
+        columns:
+          - name: registro_operadora
+            description: Registro da operadora na ANS, chave do cadastro.
+            data_tests:
+              - not_null
+          - name: _data_carga
+            description: Dia da foto, no horário de Brasília.
+            data_tests:
+              - not_null
