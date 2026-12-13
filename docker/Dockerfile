@@ -1,4 +1,4 @@
-FROM apache/airflow:3.4.0
+FROM apache/airflow:3.4.0-python3.13
 
 # Astronomer Cosmos no Python do Airflow, com o arquivo de constraints oficial
 # da versão: ele fixa todas as dependências transitivas (pydantic, SQLAlchemy...).
