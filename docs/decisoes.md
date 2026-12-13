@@ -112,3 +112,15 @@ o Airflow roda. Descartei montar o perfil pelo Cosmos a partir da conexão
 `ans_dw`, que evitaria repetir a credencial, mas deixaria o dbt sem perfil na
 linha de comando. Para não ter valores em dois lugares, o `profiles.yml` só lê
 variáveis `DW_*`, sem padrão, definidas no compose ao lado da conexão.
+
+O enunciado fala em bronze, silver e gold, e o dbt organiza o projeto em
+`staging` e `marts`. Usei as duas convenções: as pastas do dbt seguem a dele e
+os schemas no banco seguem o medalhão, com uma macro que usa o schema
+configurado sem o prefixo que o dbt acrescenta por padrão. O *source* se chama
+`ans`, a origem do dado, e não `bronze`, que é só o schema onde ele está.
+
+A silver do cadastro é uma view: tipa as colunas, troca texto vazio por nulo e
+mantém registro, CNPJ e CEP como texto, porque são códigos. Os testes conferem
+que cada operadora aparece uma vez por foto e que a modalidade está entre as
+conhecidas, para uma modalidade nova não tirar operadoras do recorte sem
+aviso.

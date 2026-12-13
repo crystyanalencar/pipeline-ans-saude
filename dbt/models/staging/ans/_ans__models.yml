@@ -1,0 +1,48 @@
+version: 2
+
+models:
+  - name: stg_ans__operadoras
+    description: >
+      Cadastro de operadoras ativas, tipado, com vazios como nulo. Uma linha
+      por operadora por foto diária.
+    data_tests:
+      # Uma operadora aparece uma única vez em cada foto.
+      - unique:
+          name: operadora_unica_por_foto
+          column_name: "registro_operadora || '|' || data_carga"
+    columns:
+      - name: registro_operadora
+        description: Registro da operadora na ANS.
+        data_tests:
+          - not_null
+      - name: cnpj
+        data_tests:
+          - not_null
+      - name: modalidade
+        description: Modalidade da operadora na ANS; base do recorte Unimed.
+        data_tests:
+          - not_null
+          - accepted_values:
+              name: modalidade_conhecida
+              arguments:
+                values:
+                  - Cooperativa Médica
+                  - Medicina de Grupo
+                  - Administradora de Benefícios
+                  - Autogestão
+                  - Odontologia de Grupo
+                  - Cooperativa odontológica
+                  - Filantropia
+                  - Seguradora Especializada em Saúde
+      - name: regiao_comercializacao
+        description: Região de comercialização (1 a 6); nula em parte das operadoras.
+        data_tests:
+          - accepted_values:
+              name: regiao_entre_1_e_6
+              arguments:
+                values: [1, 2, 3, 4, 5, 6]
+                quote: false
+      - name: data_carga
+        description: Dia da foto, no horário de Brasília.
+        data_tests:
+          - not_null
