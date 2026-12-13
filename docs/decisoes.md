@@ -124,3 +124,18 @@ mantém registro, CNPJ e CEP como texto, porque são códigos. Os testes confere
 que cada operadora aparece uma vez por foto e que a modalidade está entre as
 conhecidas, para uma modalidade nova não tirar operadoras do recorte sem
 aviso.
+
+## Revisão antes de seguir
+
+Com a ingestão e a silver do cadastro prontas, parei para conferir se o
+projeto fazia sentido até ali, antes de repetir o padrão nas outras fontes, e
+pedi um code review. Vieram cinco achados. Um foi refutado: dizia que, com a
+pilha desligada às 08:00, a foto do dia se perderia; o código do agendador e a
+própria primeira run, que rodou quase quatro horas depois do horário, mostram
+que a execução perdida do dia acontece quando o Airflow volta. Os outros
+quatro corrigi: o `baixar` passou a conferir que o arquivo foi publicado hoje
+(`Last-Modified`), para uma execução antes das 06:30 não gravar a foto de
+ontem como de hoje, e a conferir o cabeçalho antes de sobrescrever o CSV
+guardado; a carga ignora linhas em branco e aponta a linha com número errado
+de colunas; e a silver passou a tratar texto vazio como nulo também nas
+colunas-chave, onde o `not_null` antes não pegava o vazio.
