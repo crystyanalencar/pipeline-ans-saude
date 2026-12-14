@@ -142,9 +142,9 @@ services:
       POSTGRES_PASSWORD: ${DW_PASSWORD:-ans}
       POSTGRES_DB: ans
     volumes:
-      - postgres-dw-volume:/var/lib/postgresql/data
+      - ${DW_DATA:-postgres-dw-volume}:/var/lib/postgresql/data
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "${DW_USER:-ans}", "-d", "ans"]
       interval: 10s
@@ -156,7 +156,7 @@ services:
     <<: *airflow-common
     command: api-server
     ports:
-      - "8080:8080"
+      - "127.0.0.1:${AIRFLOW_PORT:-8080}:8080"
     healthcheck:
       test: ["CMD", "curl", "--fail", "http://localhost:8080/api/v2/monitor/health"]
       interval: 30s
@@ -355,7 +355,7 @@ services:
     profiles:
       - flower
     ports:
-      - "5555:5555"
+      - "127.0.0.1:5555:5555"
     healthcheck:
       test: ["CMD", "curl", "--fail", "http://localhost:5555/"]
       interval: 30s
