@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import csv
 import io
+import os
+import tempfile
 import zipfile
 from datetime import date, datetime, timedelta
 from email.utils import parsedate_to_datetime
@@ -102,21 +104,28 @@ def baixar_trimestre(trimestre: date) -> dict:
     url = url_do_trimestre(trimestre)
     PASTA.mkdir(parents=True, exist_ok=True)
     destino = PASTA / f"{rotulo(trimestre)}.zip"
-    temporario = destino.with_suffix(".tmp")
+    # Nome único por execução: a ingestão e a revisão podem baixar o mesmo
+    # trimestre ao mesmo tempo.
+    descritor, nome = tempfile.mkstemp(
+        dir=PASTA, prefix=f"{destino.stem}.", suffix=".tmp"
+    )
+    temporario = Path(nome)
 
-    with requests.get(url, timeout=300, stream=True) as resposta:
-        resposta.raise_for_status()
-        publicado = parsedate_to_datetime(resposta.headers["Last-Modified"])
-        with open(temporario, "wb") as f:
-            for bloco in resposta.iter_content(chunk_size=1 << 20):
-                f.write(bloco)
+    try:
+        with requests.get(url, timeout=300, stream=True) as resposta:
+            resposta.raise_for_status()
+            publicado = parsedate_to_datetime(resposta.headers["Last-Modified"])
+            with os.fdopen(descritor, "wb") as f:
+                for bloco in resposta.iter_content(chunk_size=1 << 20):
+                    f.write(bloco)
 
-    # Uma resposta que não é zip (página de erro, download truncado) não pode
-    # substituir o arquivo bom já guardado.
-    if not zipfile.is_zipfile(temporario):
-        temporario.unlink()
-        raise ValueError(f"{url} não devolveu um zip válido.")
-    temporario.replace(destino)
+        # Uma resposta que não é zip (página de erro, download truncado) não
+        # pode substituir o arquivo bom já guardado.
+        if not zipfile.is_zipfile(temporario):
+            raise ValueError(f"{url} não devolveu um zip válido.")
+        temporario.replace(destino)
+    finally:
+        temporario.unlink(missing_ok=True)
     return {
         "caminho": str(destino),
         "trimestre": trimestre.isoformat(),
@@ -163,6 +172,13 @@ def carregar_trimestre(arquivo: dict) -> int:
             cursor.execute(
                 "CREATE INDEX IF NOT EXISTS contabil_trimestre "
                 "ON bronze.contabil (_trimestre)"
+            )
+            # Duas cargas do mesmo trimestre (ingestão e revisão) se
+            # serializam aqui; sem a trava, o DELETE de uma não veria as
+            # linhas ainda não confirmadas da outra, e o trimestre duplicaria.
+            cursor.execute(
+                "SELECT pg_advisory_xact_lock(hashtext('bronze.contabil'), %s)",
+                (date.fromisoformat(arquivo["trimestre"]).toordinal(),),
             )
             cursor.execute(
                 "DELETE FROM bronze.contabil WHERE _trimestre = %s",
