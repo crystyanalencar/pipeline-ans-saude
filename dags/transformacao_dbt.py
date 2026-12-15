@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 
 from cosmos import DbtDag, ExecutionConfig, ProfileConfig, ProjectConfig
 
-from assets import BRONZE_CADOP
+from assets import BRONZE_CADOP, BRONZE_CONTABIL
 
 DBT_DIR = "/opt/airflow/dbt"
 
@@ -28,7 +28,9 @@ transformacao_dbt = DbtDag(
     execution_config=ExecutionConfig(
         dbt_executable_path="/home/airflow/dbt_venv/bin/dbt",
     ),
-    schedule=[BRONZE_CADOP],
+    # Roda quando qualquer bronze é atualizada: o cadastro (todo dia) ou a
+    # contabilidade (trimestre novo ou republicado).
+    schedule=(BRONZE_CADOP | BRONZE_CONTABIL),
     start_date=datetime(2026, 12, 1, tzinfo=timezone.utc),
     catchup=False,
     default_args={"retries": 1},

@@ -18,6 +18,10 @@ models:
     staging:
       +schema: silver
       +materialized: view
+    # Silver intermediária: regras de negócio sobre a staging (cálculo do
+    # valor do trimestre); a materialização fica em cada modelo.
+    intermediate:
+      +schema: silver
     # Gold: tabelas prontas para relatório.
     marts:
       +schema: gold

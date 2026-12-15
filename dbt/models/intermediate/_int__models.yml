@@ -1,0 +1,20 @@
+version: 2
+
+models:
+  - name: int_contabil__valor_trimestre
+    description: >
+      Valor de cada conta de resultado (receitas e despesas, grupos 3 e 4)
+      por operadora e trimestre, já desfeito o acumulado no ano. Todas as
+      operadoras; o recorte Unimed é feito na gold. Chave (operadora,
+      conta, trimestre) garantida por índice único no banco.
+    columns:
+      - name: registro_operadora
+        data_tests:
+          - not_null
+      - name: cd_conta
+        data_tests:
+          - not_null
+      - name: valor_trimestre
+        description: Movimento da conta no trimestre (não acumulado).
+        data_tests:
+          - not_null
