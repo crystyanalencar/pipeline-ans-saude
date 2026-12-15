@@ -139,3 +139,19 @@ ontem como de hoje, e a conferir o cabeçalho antes de sobrescrever o CSV
 guardado; a carga ignora linhas em branco e aponta a linha com número errado
 de colunas; e a silver passou a tratar texto vazio como nulo também nas
 colunas-chave, onde o `not_null` antes não pegava o vazio.
+
+## Histórico do cadastro
+
+A validade de cada versão começa no dia da foto, e não na hora em que o dbt
+rodou, e a data da foto fica fora da comparação, senão toda operadora mudaria
+todo dia. Na segunda foto já apareceu uma mudança real: a troca de
+representante de uma operadora.
+
+Mantive a validade como data, porque a fonte é diária, e aceitei o aviso do dbt
+de que converte para data a hora em que uma operadora sai do cadastro.
+
+## Dimensão de operadoras
+
+A dimensão sai do snapshot, e não da foto do dia, para a gold saber qual versão
+do cadastro valia em cada trimestre. O recorte fica em variáveis do projeto, e
+deu as mesmas 258 operadoras do levantamento.
