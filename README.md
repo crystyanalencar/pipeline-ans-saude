@@ -47,6 +47,8 @@ cp .env.example .env
 - `FERNET_KEY`: chave que criptografa senhas de conexões no banco do Airflow.
   Para gerar: `openssl rand -base64 32 | tr '+/' '-_'`.
 - `DW_USER` / `DW_PASSWORD`: credenciais do banco do projeto.
+- `AIRFLOW_PORT`: porta da interface do Airflow no host (padrão `8080`), se
+  ela já estiver ocupada.
 
 ### Depois de mudar o `docker/Dockerfile`
 
@@ -56,6 +58,27 @@ docker compose up -d --build
 
 Só o `airflow-init` constrói a imagem; os demais serviços do Airflow usam a
 mesma imagem.
+
+### Carregar o histórico da contabilidade
+
+A `ingestao_contabil` cria uma run por trimestre no 1º dia do trimestre
+seguinte. Os trimestres anteriores, desde 2017, entram por backfill (uma run
+por trimestre, duas de cada vez; cerca de 40 minutos e 4 GB no banco):
+
+```bash
+docker compose exec airflow-scheduler airflow backfill create \
+  --dag-id ingestao_contabil --from-date 2017-04-01 --to-date <hoje> \
+  --max-active-runs 2
+```
+
+Toda segunda a `revisao_contabil` recarrega os trimestres que a ANS
+republicou.
+
+### Testes do código das DAGs
+
+```bash
+docker compose exec airflow-worker python -m unittest discover -s /opt/airflow/tests
+```
 
 ### Parar
 

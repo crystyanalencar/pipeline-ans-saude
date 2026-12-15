@@ -162,3 +162,41 @@ A transformação é uma DAG separada, agendada pelo asset da bronze: roda quand
 a carga termina com sucesso e nunca sobre carga pela metade. Descartei pôr o
 dbt dentro da ingestão, porque com três fontes ele se repetiria em cada uma, e
 um horário fixo, que rodaria sobre dado velho se a carga atrasasse.
+
+## Contabilidade por trimestre
+
+Cada trimestre é uma run, criada no 1º dia do trimestre seguinte, e um sensor
+confere todo dia se a ANS já publicou o arquivo, que sai com 2 a 3 meses de
+atraso; o histórico desde 2017 veio por backfill. Descartei uma DAG que
+procurasse os trimestres faltantes, porque o reprocessamento ficaria por conta
+do meu código, e não do Airflow.
+
+O arquivo mudou de encoding, formato de data e colunas ao longo dos anos, então
+a carga confere o cabeçalho pelo nome das colunas. O 2T2018 trouxe 155 mil
+linhas só com separadores, que passavam na conferência e agora são descartadas.
+
+Ao ativar a DAG, a run agendada e uma manual baixaram o mesmo trimestre ao
+mesmo tempo, e uma apagou o arquivo da outra. Passei a usar um temporário por
+execução e uma trava por trimestre no banco; sem ela, as duas cargas poderiam
+duplicar o trimestre.
+
+## Republicação
+
+A ANS às vezes republica um trimestre corrigido com o mesmo nome de arquivo.
+Uma DAG semanal compara a data de publicação de cada trimestre com a gravada
+numa tabela de controle de cargas e recarrega só os que mudaram, uma task por
+trimestre. A tabela de controle existe porque consultar a bronze inteira para
+isso levava minutos.
+
+## Valor do trimestre
+
+Os saldos vêm acumulados no ano e, até 2021, sem saldo inicial, então o valor
+do trimestre sai da diferença para o trimestre anterior do mesmo ano. O modelo
+é incremental por ano, porque republicar um trimestre muda os seguintes, e um
+teste confere a Unimed CNU contra os valores do levantamento.
+
+Recalcular um ano leva uns 5 minutos nesta VM, aceitável para uma carga
+trimestral; o histórico inteiro, uns 10. A chave única ficou num índice do
+banco, e não num teste do dbt, que varreria 15,7 milhões de linhas a cada
+execução.
+
