@@ -155,3 +155,10 @@ de que converte para data a hora em que uma operadora sai do cadastro.
 A dimensão sai do snapshot, e não da foto do dia, para a gold saber qual versão
 do cadastro valia em cada trimestre. O recorte fica em variáveis do projeto, e
 deu as mesmas 258 operadoras do levantamento.
+
+## Transformação disparada pela carga
+
+A transformação é uma DAG separada, agendada pelo asset da bronze: roda quando
+a carga termina com sucesso e nunca sobre carga pela metade. Descartei pôr o
+dbt dentro da ingestão, porque com três fontes ele se repetiria em cada uma, e
+um horário fixo, que rodaria sobre dado velho se a carga atrasasse.

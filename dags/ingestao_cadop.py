@@ -19,6 +19,8 @@ from airflow.providers.postgres.hooks.postgres import PostgresHook
 from airflow.sdk import dag, get_current_context, task
 from airflow.timetables.trigger import CronTriggerTimetable
 
+from assets import BRONZE_CADOP
+
 URL_CADOP = (
     "https://dadosabertos.ans.gov.br/FTP/PDA/"
     "operadoras_de_plano_de_saude_ativas/Relatorio_cadop.csv"
@@ -112,7 +114,9 @@ def ingestao_cadop():
         temporario.replace(destino)
         return {"caminho": str(destino), "data_carga": dia.isoformat()}
 
-    @task
+    # Ao terminar com sucesso, marca a bronze do cadastro como atualizada; é o
+    # que dispara a transformacao_dbt.
+    @task(outlets=[BRONZE_CADOP])
     def carregar_bronze(arquivo: dict) -> int:
         """Grava a foto do dia em bronze.cadop, substituindo a do mesmo dia."""
         with open(arquivo["caminho"], encoding="utf-8", newline="") as f:
