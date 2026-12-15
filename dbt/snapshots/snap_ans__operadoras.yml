@@ -1,0 +1,33 @@
+snapshots:
+  - name: snap_ans__operadoras
+    description: >
+      Histórico do cadastro de operadoras (SCD tipo 2). Cada mudança em uma
+      coluna de check_cols fecha a versão anterior e abre outra, com validade
+      a partir da data da foto (data_carga), não da hora em que o dbt rodou.
+    relation: ref('stg_ans__operadoras_foto')
+    config:
+      schema: snapshots
+      unique_key: registro_operadora
+      strategy: check
+      updated_at: data_carga
+      hard_deletes: new_record
+      check_cols:
+        - cnpj
+        - razao_social
+        - nome_fantasia
+        - modalidade
+        - logradouro
+        - numero
+        - complemento
+        - bairro
+        - cidade
+        - uf
+        - cep
+        - ddd
+        - telefone
+        - fax
+        - email
+        - representante
+        - cargo_representante
+        - regiao_comercializacao
+        - data_registro_ans
