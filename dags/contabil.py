@@ -188,8 +188,8 @@ def carregar_trimestre(arquivo: dict) -> int:
                 f"COPY bronze.contabil ({', '.join(COLUNAS_BRONZE)}) FROM STDIN"
             ) as copia:
                 for numero, linha in enumerate(linhas, start=2):
-                    if not linha:
-                        continue  # linha em branco, comum no fim do arquivo
+                    if linha_vazia(linha):
+                        continue  # em branco ou só separadores
                     if len(linha) != largura:
                         raise ValueError(
                             f"Linha {numero} com {len(linha)} colunas; "
@@ -208,6 +208,49 @@ def carregar_trimestre(arquivo: dict) -> int:
                     total += 1
             if total == 0:
                 raise ValueError(f"{arquivo['caminho']} veio sem linhas.")
+            # Controle de cargas: uma linha por trimestre, na mesma transação.
+            # A revisão e o incremental do dbt consultam esta tabela em vez de
+            # varrer a bronze inteira.
+            cursor.execute(
+                "CREATE TABLE IF NOT EXISTS bronze.contabil_cargas ("
+                "_trimestre date PRIMARY KEY, _publicado_em timestamptz NOT NULL, "
+                "_carregado_em timestamptz NOT NULL DEFAULT now(), "
+                "linhas integer NOT NULL, arquivo text NOT NULL)"
+            )
+            cursor.execute(
+                "INSERT INTO bronze.contabil_cargas "
+                "(_trimestre, _publicado_em, linhas, arquivo) "
+                "VALUES (%s, %s, %s, %s) "
+                "ON CONFLICT (_trimestre) DO UPDATE SET "
+                "_publicado_em = EXCLUDED._publicado_em, "
+                "_carregado_em = now(), linhas = EXCLUDED.linhas, "
+                "arquivo = EXCLUDED.arquivo",
+                (arquivo["trimestre"], arquivo["publicado_em"], total,
+                 Path(arquivo["caminho"]).name),
+            )
     finally:
         conexao.close()
     return total
+
+
+def comparar(gravado: dict[str, datetime], publicado: dict[str, datetime]) -> list[str]:
+    """Trimestres já na bronze cujo arquivo foi republicado (Last-Modified
+    mais novo que o gravado), em ordem. Trimestre que ainda não está na bronze
+    é da ingestão, não da revisão."""
+    return sorted(
+        t for t, data in publicado.items() if t in gravado and data > gravado[t]
+    )
+
+
+def publicacoes_gravadas() -> dict[str, datetime]:
+    """Data de publicação gravada de cada trimestre (controle de cargas)."""
+    hook = PostgresHook(postgres_conn_id="ans_dw")
+    linhas = hook.get_records(
+        "SELECT _trimestre, _publicado_em FROM bronze.contabil_cargas"
+    )
+    return {t.isoformat(): data for t, data in linhas}
+
+
+def linha_vazia(linha: list[str]) -> bool:
+    """Linha em branco ou só com separadores (o 2T2018 traz 155 mil ';;;;')."""
+    return not any(campo.strip() for campo in linha)
