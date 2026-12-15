@@ -18,3 +18,13 @@ models:
     staging:
       +schema: silver
       +materialized: view
+    # Gold: tabelas prontas para relatório.
+    marts:
+      +schema: gold
+      +materialized: table
+
+# Recorte do trabalho: cooperativas médicas Unimed, com a CNU em destaque.
+vars:
+  recorte_modalidade: Cooperativa Médica
+  recorte_razao_social: UNIMED
+  operadora_destaque: "339679"

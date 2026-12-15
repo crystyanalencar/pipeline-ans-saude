@@ -1,0 +1,21 @@
+models:
+  - name: dim_operadoras
+    description: >
+      Operadoras do recorte (cooperativas médicas Unimed), uma linha por versão
+      do cadastro. Os fatos se ligam à versão válida no período pela
+      operadora_sk.
+    columns:
+      - name: operadora_sk
+        description: Chave da versão (dbt_scd_id do snapshot).
+        data_tests:
+          - unique
+          - not_null
+      - name: registro_operadora
+        description: Registro da operadora na ANS; repete entre versões.
+        data_tests:
+          - not_null
+          # Cada operadora tem no máximo uma versão vigente.
+          - unique:
+              name: uma_versao_atual_por_operadora
+              config:
+                where: "eh_atual"
