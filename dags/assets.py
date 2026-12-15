@@ -9,3 +9,6 @@ from airflow.sdk import Asset
 
 # Fotos diárias do cadastro de operadoras na bronze (ingestao_cadop).
 BRONZE_CADOP = Asset("bronze.cadop")
+
+# Demonstrações contábeis na bronze (ingestao_contabil e revisao_contabil).
+BRONZE_CONTABIL = Asset("bronze.contabil")
