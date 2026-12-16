@@ -12,3 +12,6 @@ BRONZE_CADOP = Asset("bronze.cadop")
 
 # Demonstrações contábeis na bronze (ingestao_contabil e revisao_contabil).
 BRONZE_CONTABIL = Asset("bronze.contabil")
+
+# Beneficiários por operadora na bronze (ingestao_beneficiarios).
+BRONZE_BENEFICIARIOS = Asset("bronze.beneficiarios")
