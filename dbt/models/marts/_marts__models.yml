@@ -19,3 +19,46 @@ models:
               name: uma_versao_atual_por_operadora
               config:
                 where: "eh_atual"
+
+  - name: fct_operadora_trimestre
+    description: >
+      Receita (311), custo assistencial (41), sinistralidade e valores por
+      beneficiário de cada operadora do recorte, por trimestre. Liga à versão
+      do cadastro vigente no fim do trimestre (ou à primeira conhecida, para
+      trimestres anteriores ao início do histórico).
+    data_tests:
+      - unique:
+          name: uma_linha_por_operadora_trimestre
+          column_name: "registro_operadora || '|' || trimestre"
+    columns:
+      - name: operadora_sk
+        description: Versão do cadastro (dim_operadoras) vigente no trimestre.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_operadoras')
+                field: operadora_sk
+      - name: registro_operadora
+        data_tests:
+          - not_null
+      - name: trimestre
+        description: Primeiro dia do trimestre.
+        data_tests:
+          - not_null
+      - name: receita
+        description: Conta 311, contraprestações líquidas, no trimestre.
+      - name: custo_assistencial
+        description: Conta 41, eventos indenizáveis líquidos, no trimestre.
+      - name: sinistralidade
+        description: Custo assistencial / receita no trimestre.
+      - name: sinistralidade_12m
+        description: >
+          Custo / receita somados nos últimos 4 trimestres; nula sem os 4
+          trimestres publicados.
+      - name: beneficiarios_medico_hospitalar
+        description: Posição no último mês do trimestre.
+      - name: receita_por_beneficiario_mes
+        description: Receita / beneficiários médico-hospitalares / 3.
+      - name: custo_por_beneficiario_mes
+        description: Custo assistencial / beneficiários médico-hospitalares / 3.

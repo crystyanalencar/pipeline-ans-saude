@@ -236,3 +236,22 @@ do banco, na primeira subida, e as DAGs só gravam nelas. Descartei documentar
 uma ordem de primeiro uso, que dependeria de quem sobe o projeto seguir à
 risca, e fazer o dbt esperar as três fontes, que a contabilidade trimestral
 travaria.
+
+## Camada final
+
+A gold é uma tabela por operadora e trimestre com as métricas já calculadas
+(receita, custo assistencial, sinistralidade e valores por beneficiário
+médico-hospitalar por mês), ligada à dimensão de operadoras. Descartei uma
+estrela com o fato por conta contábil, que deixaria o cálculo para o
+relatório; o detalhe por conta continua na silver.
+
+Cada trimestre aponta para a versão do cadastro vigente no fim dele. Como a
+ANS não guarda fotos antigas, o histórico só começa na primeira foto que
+guardei, e os trimestres anteriores usam a primeira versão conhecida; daqui
+para frente, uma mudança no cadastro já separa os trimestres.
+
+As operadoras canceladas não estão no cadastro de ativas, então a gold compara
+as Unimed ativas hoje, com o viés de sobrevivência que isso traz; descartei
+ingerir as canceladas no prazo do trabalho. A sinistralidade sai por trimestre
+e nos últimos 12 meses, que não oscila com a sazonalidade e é a usada para
+comparar operadoras.

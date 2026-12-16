@@ -83,6 +83,24 @@ da ANS (série mensal desde 2017, cerca de 500 mil linhas, menos de um minuto).
 Depois ela confere todo dia e só recarrega quando a ANS publica uma
 competência nova.
 
+### Consultar o resultado
+
+A `gold.fct_operadora_trimestre` tem uma linha por Unimed e trimestre: receita
+(conta 311), custo assistencial (41), sinistralidade no trimestre e nos últimos
+12 meses, beneficiários médico-hospitalares e receita e custo por beneficiário
+por mês. Os dados da operadora vêm da `gold.dim_operadoras`, pela
+`operadora_sk`.
+
+```bash
+docker compose exec postgres-dw psql -U ans -d ans -c "
+  select d.razao_social, f.trimestre, f.sinistralidade_12m, f.custo_por_beneficiario_mes
+  from gold.fct_operadora_trimestre f
+  join gold.dim_operadoras d using (operadora_sk)
+  where f.trimestre = '2026-07-01'
+  order by f.sinistralidade_12m desc nulls last
+  limit 10"
+```
+
 ### Testes do código das DAGs
 
 ```bash
