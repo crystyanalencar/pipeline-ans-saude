@@ -103,13 +103,6 @@ def carregar(arquivo: dict) -> int:
         ) as f:
             leitor = csv.reader(f, delimiter=";")
             conferir_cabecalho(next(leitor))
-            cursor.execute("CREATE SCHEMA IF NOT EXISTS bronze")
-            cursor.execute(
-                "CREATE TABLE IF NOT EXISTS bronze.beneficiarios ("
-                + ", ".join(f"{c} text" for c in colunas_sql)
-                + ", _publicado_em timestamptz NOT NULL, "
-                "_carregado_em timestamptz NOT NULL DEFAULT now())"
-            )
             cursor.execute("TRUNCATE bronze.beneficiarios")
             with cursor.copy(
                 f"COPY bronze.beneficiarios ({', '.join(colunas_sql)}, "

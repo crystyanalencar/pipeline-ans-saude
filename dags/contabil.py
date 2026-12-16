@@ -161,18 +161,6 @@ def carregar_trimestre(arquivo: dict) -> int:
     total = 0
     try:
         with conexao, conexao.cursor() as cursor:
-            cursor.execute("CREATE SCHEMA IF NOT EXISTS bronze")
-            cursor.execute(
-                "CREATE TABLE IF NOT EXISTS bronze.contabil ("
-                "data text, reg_ans text, cd_conta_contabil text, descricao text, "
-                "vl_saldo_inicial text, vl_saldo_final text, "
-                "_trimestre date NOT NULL, _publicado_em timestamptz NOT NULL, "
-                "_carregado_em timestamptz NOT NULL DEFAULT now())"
-            )
-            cursor.execute(
-                "CREATE INDEX IF NOT EXISTS contabil_trimestre "
-                "ON bronze.contabil (_trimestre)"
-            )
             # Duas cargas do mesmo trimestre (ingestão e revisão) se
             # serializam aqui; sem a trava, o DELETE de uma não veria as
             # linhas ainda não confirmadas da outra, e o trimestre duplicaria.
@@ -211,12 +199,6 @@ def carregar_trimestre(arquivo: dict) -> int:
             # Controle de cargas: uma linha por trimestre, na mesma transação.
             # A revisão e o incremental do dbt consultam esta tabela em vez de
             # varrer a bronze inteira.
-            cursor.execute(
-                "CREATE TABLE IF NOT EXISTS bronze.contabil_cargas ("
-                "_trimestre date PRIMARY KEY, _publicado_em timestamptz NOT NULL, "
-                "_carregado_em timestamptz NOT NULL DEFAULT now(), "
-                "linhas integer NOT NULL, arquivo text NOT NULL)"
-            )
             cursor.execute(
                 "INSERT INTO bronze.contabil_cargas "
                 "(_trimestre, _publicado_em, linhas, arquivo) "

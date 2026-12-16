@@ -145,6 +145,8 @@ services:
       POSTGRES_DB: ans
     volumes:
       - ${DW_DATA:-postgres-dw-volume}:/var/lib/postgresql/data
+      # Cria as tabelas da bronze só quando o volume está vazio.
+      - ./docker/postgres-dw/init:/docker-entrypoint-initdb.d:ro
     ports:
       - "127.0.0.1:5433:5432"
     healthcheck:

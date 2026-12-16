@@ -136,20 +136,12 @@ def ingestao_cadop():
             raise ValueError("Relatorio_cadop.csv veio sem operadoras.")
 
         colunas_sql = [c.lower() for c in COLUNAS]
-        definicao = ", ".join(f"{c} text" for c in colunas_sql)
 
         conexao = PostgresHook(postgres_conn_id="ans_dw").get_conn()
         try:
             # Uma transação só: o DELETE e o INSERT do dia entram juntos ou
             # nenhum entra. Reexecutar o mesmo dia não duplica.
             with conexao, conexao.cursor() as cursor:
-                cursor.execute("CREATE SCHEMA IF NOT EXISTS bronze")
-                cursor.execute(
-                    f"CREATE TABLE IF NOT EXISTS bronze.cadop ("
-                    f"{definicao}, "
-                    f"_data_carga date NOT NULL, "
-                    f"_carregado_em timestamptz NOT NULL DEFAULT now())"
-                )
                 cursor.execute(
                     "DELETE FROM bronze.cadop WHERE _data_carga = %s",
                     (arquivo["data_carga"],),

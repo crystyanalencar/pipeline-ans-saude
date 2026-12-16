@@ -226,3 +226,13 @@ O Cosmos prendeu esse teste, que lê o seed e a contabilidade, à task do seed,
 e ele rodou antes de a contabilidade terminar de atualizar. Passei a separar
 testes com mais de um modelo em task própria, que só roda depois de todos os
 modelos que eles leem.
+
+## Tabelas da bronze na subida
+
+O code review mostrou que, num clone do zero, a carga do cadastro disparava o
+dbt antes de existir a tabela dos beneficiários, e a transformação falhava todo
+dia até a outra ingestão rodar. Passei a criar as tabelas da bronze num script
+do banco, na primeira subida, e as DAGs só gravam nelas. Descartei documentar
+uma ordem de primeiro uso, que dependeria de quem sobe o projeto seguir à
+risca, e fazer o dbt esperar as três fontes, que a contabilidade trimestral
+travaria.
