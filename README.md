@@ -74,6 +74,13 @@ docker compose exec airflow-scheduler airflow backfill create \
 Toda segunda a `revisao_contabil` recarrega os trimestres que a ANS
 republicou.
 
+### Beneficiários
+
+Ao ativar a `ingestao_beneficiarios`, a primeira run carrega o arquivo atual
+da ANS (série mensal desde 2017, cerca de 500 mil linhas, menos de um minuto).
+Depois ela confere todo dia e só recarrega quando a ANS publica uma
+competência nova.
+
 ### Testes do código das DAGs
 
 ```bash
