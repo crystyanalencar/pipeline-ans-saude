@@ -196,18 +196,18 @@ do trimestre sai da diferença para o trimestre anterior do mesmo ano. O modelo
 teste confere a Unimed CNU contra os valores do levantamento.
 
 Recalcular um ano leva uns 5 minutos nesta VM, aceitável para uma carga
-trimestral; o histórico inteiro, uns 10. A chave única ficou num índice do
-banco, e não num teste do dbt, que varreria 15,7 milhões de linhas a cada
-execução.
-
+trimestral; o histórico inteiro, uns 10. Sem trimestre novo ou republicado, o
+incremental não recalcula nada e o modelo roda em segundos. A chave única
+ficou num índice do banco, e não num teste do dbt, que varreria 15,7 milhões
+de linhas a cada execução.
 
 ## Beneficiários
 
 A ANS publica um arquivo único com a série mensal desde 2017 e o reescreve a
 cada competência, sem guardar as anteriores. Escolhi guardar só o arquivo mais
 recente, substituído inteiro a cada carga, em vez de acumular uma cópia por
-competência: o histórico de mudanças já é mostrado no cadastro, e acumular só
-daria resultado meses depois da entrega.
+competência: o CDC já está demonstrado no cadastro, e acumular só daria
+resultado meses depois da entrega.
 
 A DAG roda todo dia, mas só baixa quando a data de publicação muda; nos outros
 dias as tasks ficam como skipped e o dbt não é disparado. Beneficiários do
@@ -224,4 +224,5 @@ Descartei uma lista sem datas, que não pegaria conta usada fora do período.
 
 O Cosmos prendeu esse teste, que lê o seed e a contabilidade, à task do seed,
 e ele rodou antes de a contabilidade terminar de atualizar. Passei a separar
-testes com mais de um modelo em task própria, depois de todos eles.
+testes com mais de um modelo em task própria, que só roda depois de todos os
+modelos que eles leem.
