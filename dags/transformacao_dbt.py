@@ -10,9 +10,9 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from cosmos import DbtDag, ExecutionConfig, ProfileConfig, ProjectConfig
+from cosmos import DbtDag, ExecutionConfig, ProfileConfig, ProjectConfig, RenderConfig
 
-from assets import BRONZE_CADOP, BRONZE_CONTABIL
+from assets import BRONZE_BENEFICIARIOS, BRONZE_CADOP, BRONZE_CONTABIL
 
 DBT_DIR = "/opt/airflow/dbt"
 
@@ -28,9 +28,13 @@ transformacao_dbt = DbtDag(
     execution_config=ExecutionConfig(
         dbt_executable_path="/home/airflow/dbt_venv/bin/dbt",
     ),
-    # Roda quando qualquer bronze é atualizada: o cadastro (todo dia) ou a
-    # contabilidade (trimestre novo ou republicado).
-    schedule=(BRONZE_CADOP | BRONZE_CONTABIL),
+    # Teste que lê mais de um modelo (ex.: conta da contabilidade no plano de
+    # contas) vira task própria, depois de todos eles; sem isso o Cosmos o
+    # prende a um só e ele roda antes de o outro terminar.
+    render_config=RenderConfig(should_detach_multiple_parents_tests=True),
+    # Roda quando qualquer bronze é atualizada: o cadastro (todo dia), a
+    # contabilidade (trimestre novo ou republicado) ou os beneficiários (mensal).
+    schedule=(BRONZE_CADOP | BRONZE_CONTABIL | BRONZE_BENEFICIARIOS),
     start_date=datetime(2026, 12, 1, tzinfo=timezone.utc),
     catchup=False,
     default_args={"retries": 1},

@@ -57,3 +57,24 @@ sources:
             data_tests:
               - unique
               - not_null
+
+      - name: beneficiarios
+        description: >
+          Beneficiários por operadora, mês e tipo de carteira
+          (Beneficiarios_operadora_e_carteira.csv). A ANS reescreve o arquivo
+          a cada competência com a série desde 2017-01; a bronze guarda só o
+          mais recente.
+        config:
+          loaded_at_field: _carregado_em
+          # Uma competência nova por mês: mais de 40 dias sem carga já foge
+          # do padrão.
+          freshness:
+            warn_after: {count: 40, period: day}
+            error_after: {count: 70, period: day}
+        columns:
+          - name: cd_operadora
+            data_tests:
+              - not_null
+          - name: mes
+            data_tests:
+              - not_null

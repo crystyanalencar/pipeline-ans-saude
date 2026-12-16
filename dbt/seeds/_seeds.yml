@@ -1,0 +1,49 @@
+version: 2
+
+seeds:
+  - name: plano_contas
+    description: >
+      Plano de contas de resultado da ANS (grupos 3 e 4) até o 3º nível, com a
+      vigência de cada conta. As contas mais detalhadas (4 a 9 dígitos) se
+      ligam a ele pelos 3 primeiros dígitos. Vigência pelo primeiro trimestre
+      em que a conta aparece para as operadoras desde 2017: 315, 333, 416 e
+      443 surgem juntas no 1T2019, e 37 e 371 no 1T2022. Conta nova da ANS
+      entra aqui antes de entrar na gold.
+    config:
+      schema: silver
+      column_types:
+        cd_conta: text
+        conta_mae: text
+        vigente_desde: date
+        vigente_ate: date
+    columns:
+      - name: cd_conta
+        data_tests:
+          - unique
+          - not_null
+      - name: nivel
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3]
+                quote: false
+      - name: conta_mae
+        description: Conta do nível acima; nula no nível 1.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('plano_contas')
+                field: cd_conta
+      - name: vigente_desde
+        data_tests:
+          - not_null
+      - name: vigente_ate
+        description: Último dia de vigência; nula enquanto a conta vale.
+      - name: indicador
+        description: >
+          Indicador da gold que a conta alimenta: receita (311,
+          contraprestações) ou custo assistencial (41, eventos indenizáveis).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [receita, custo_assistencial]

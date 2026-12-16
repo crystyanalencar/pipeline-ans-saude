@@ -46,3 +46,25 @@ models:
         description: Dia da foto, no horário de Brasília.
         data_tests:
           - not_null
+
+  - name: stg_ans__beneficiarios
+    description: >
+      Beneficiários por operadora, mês e tipo de carteira, tipados. Uma linha
+      por combinação de carteira; a série mensal inteira do arquivo mais
+      recente.
+    columns:
+      - name: registro_operadora
+        data_tests:
+          - not_null
+      - name: cobertura
+        data_tests:
+          - accepted_values:
+              name: cobertura_conhecida
+              arguments:
+                values: [Médico-hospitalar, Odontológico]
+      - name: mes
+        data_tests:
+          - not_null
+      - name: beneficiarios
+        data_tests:
+          - not_null

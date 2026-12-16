@@ -18,3 +18,23 @@ models:
         description: Movimento da conta no trimestre (não acumulado).
         data_tests:
           - not_null
+
+  - name: int_beneficiarios__trimestre
+    description: >
+      Beneficiários de cada operadora por trimestre, pela posição no último
+      mês do trimestre, separados por cobertura. Todas as operadoras; o
+      recorte Unimed é feito na gold.
+    data_tests:
+      - unique:
+          name: beneficiarios_operadora_trimestre_unico
+          column_name: "registro_operadora || '|' || trimestre"
+    columns:
+      - name: registro_operadora
+        data_tests:
+          - not_null
+      - name: trimestre
+        data_tests:
+          - not_null
+      - name: beneficiarios_total
+        data_tests:
+          - not_null
