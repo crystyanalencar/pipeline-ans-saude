@@ -114,10 +114,35 @@ docker compose exec postgres-dw psql -U ans -d ans -c "
   limit 10"
 ```
 
+### Frescor das fontes e documentação do dbt
+
+A `transformacao_dbt` roda o `dbt source freshness` antes dos modelos e o
+`dbt docs generate` depois de todos. Fonte atrasada deixa a task de frescor
+vermelha, mas não impede a transformação. O resultado fica em
+`dbt/target/sources.json` e o site da documentação em `dbt/target/index.html`
+(o catálogo é o `catalog.json`, na mesma pasta; `dbt/target/` está fora do
+git). Para ver o site, no host da pilha:
+
+```bash
+python3 -m http.server 8081 --directory dbt/target
+```
+
 ### Testes do código das DAGs
 
 ```bash
 docker compose exec airflow-worker python -m unittest discover -s /opt/airflow/tests
+```
+
+Os testes de idempotência carregam cada fonte duas vezes num banco descartável
+(`ans_teste`), criado e apagado pelo próprio teste no `postgres-dw`; o DW
+precisa estar no ar.
+
+Falhas e novas tentativas das tasks ficam registradas em `meta.execucoes`:
+
+```bash
+docker compose exec postgres-dw psql -U ans -d ans -c "
+  select registrado_em, dag_id, task_id, tentativa, estado, erro
+  from meta.execucoes order by registrado_em desc limit 20"
 ```
 
 ### Parar

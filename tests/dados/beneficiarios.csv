@@ -1,0 +1,5 @@
+CD_OPERADORA;GR_MODALIDADE;COBERTURA;VIGENCIA_PLANO;GR_CONTRATACAO;TIPO_FINANCIAMENTO;MES;ID_CMPT;NR_BENEF
+100001;Cooperativa Médica;Médico-hospitalar;Posterior à Lei;Coletivo empresarial;Pré-estabelecido;2026-10;2026-10;1500
+100001;Cooperativa Médica;Odontológico;Anterior à Lei;Individual ou familiar;Pós-estabelecido;2026-10;2026-10;42
+100002;Medicina de Grupo;Médico-hospitalar;Posterior à Lei;Coletivo por adesão;Pré-estabelecido;2026-10;2026-10;870
+100003;Odontologia de Grupo;Odontológico;Posterior à Lei;Coletivo empresarial;Pré-estabelecido;2026-10;2026-10;310

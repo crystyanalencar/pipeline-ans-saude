@@ -9,12 +9,13 @@ nenhuma task é criada e a run termina verde.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
 from airflow.sdk import dag, task
 from airflow.timetables.trigger import CronTriggerTimetable
 
 import contabil
+from alertas import ARGS_INGESTAO
 from assets import BRONZE_CONTABIL
 
 
@@ -24,7 +25,7 @@ from assets import BRONZE_CONTABIL
     start_date=datetime(2026, 12, 1, tzinfo=contabil.FUSO),
     catchup=False,
     max_active_runs=1,
-    default_args={"retries": 3, "retry_delay": timedelta(minutes=5)},
+    default_args=ARGS_INGESTAO,
     tags=["ans", "bronze", "contabil"],
 )
 def revisao_contabil():

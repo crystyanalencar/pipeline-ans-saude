@@ -295,3 +295,33 @@ Entraram 107 Unimed canceladas, e as operadoras sem cadastro caíram de 330 para
 não marcou nenhum caso. A regra de trimestre sem beneficiários passou de 3 para
 65 linhas: 25 das 27 operadoras são canceladas que seguiram entregando
 contabilidade nos últimos trimestres sem informar beneficiários.
+
+## Frescor das fontes e documentação
+
+O `dbt source freshness` roda antes dos modelos e o `dbt docs generate` depois
+de todos, em BashOperator ligado às pontas do grafo do Cosmos, porque não são
+modelos. A freshness pode falhar, com a task vermelha e o resultado em
+`target/sources.json`, sem bloquear a transformação: os primeiros modelos rodam
+mesmo assim, para uma fonte atrasada (a contabilidade é trimestral) não deixar
+a gold velha quando outra fonte trouxe dado novo. Descartei engolir o erro, que
+esconderia a falha, e bloquear a transformação. A documentação só é gerada se
+todos os testes passarem.
+
+## Falhas, novas tentativas e idempotência
+
+Sem serviço externo de alerta, os callbacks de falha e de nova tentativa gravam
+cada ocorrência em `meta.execucoes`, no DW, com a task, a tentativa e o erro,
+para consultar por SQL junto com os dados. Descartei deixar só no log do
+Airflow, que obriga a abrir task por task. As ingestões tentam de novo três
+vezes com espera que dobra (5, 10 e 20 minutos) e têm limite de 30 minutos por
+task, para um download travado não segurar o worker.
+
+A transformação passou a aceitar uma execução por vez: quando o cadastro e as
+canceladas terminaram juntos, duas execuções do dbt rodaram ao mesmo tempo
+sobre as mesmas tabelas.
+
+Para provar a idempotência sem depender de conferência manual, os testes
+carregam cada fonte duas vezes num banco descartável e comparam a contagem e um
+hash das linhas. Desligando o `DELETE` do cadastro e o `TRUNCATE` dos
+beneficiários, os testes falharam, que é o que mostra que eles pegam
+duplicação.

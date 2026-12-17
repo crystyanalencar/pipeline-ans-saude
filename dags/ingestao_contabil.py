@@ -15,6 +15,7 @@ from airflow.sdk import PokeReturnValue, dag, get_current_context, task
 from airflow.timetables.trigger import CronTriggerTimetable
 
 import contabil
+from alertas import ARGS_INGESTAO
 from assets import BRONZE_CONTABIL
 
 
@@ -29,7 +30,7 @@ def trimestre_desta_run() -> date:
     start_date=datetime(2017, 4, 1, 8, tzinfo=contabil.FUSO),
     catchup=False,
     max_active_runs=2,
-    default_args={"retries": 3, "retry_delay": timedelta(minutes=5)},
+    default_args=ARGS_INGESTAO,
     tags=["ans", "bronze", "contabil"],
 )
 def ingestao_contabil():

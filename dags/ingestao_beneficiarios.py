@@ -8,13 +8,14 @@ ficam como skipped e a transformação não é disparada.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from airflow.sdk import dag, task
 from airflow.timetables.trigger import CronTriggerTimetable
 
 import beneficiarios
+from alertas import ARGS_INGESTAO
 from assets import BRONZE_BENEFICIARIOS
 
 FUSO = ZoneInfo("America/Sao_Paulo")
@@ -26,7 +27,7 @@ FUSO = ZoneInfo("America/Sao_Paulo")
     start_date=datetime(2026, 12, 1, tzinfo=FUSO),
     catchup=False,
     max_active_runs=1,
-    default_args={"retries": 3, "retry_delay": timedelta(minutes=5)},
+    default_args=ARGS_INGESTAO,
     tags=["ans", "bronze", "beneficiarios"],
 )
 def ingestao_beneficiarios():
