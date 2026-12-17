@@ -54,3 +54,35 @@ usada com uma função do psycopg2), a segunda ainda rodou o código antigo e a
 terceira, já com a correção, gravou as 1.099 operadoras em `bronze.cadop`. O
 intervalo de 5 minutos entre as tentativas é o `retry_delay` da DAG. As
 tasks em si levaram 8,8 s (download) e 0,7 s (carga).
+
+## 3. Resiliência a falhas
+
+Falha simulada da fonte: o endereço da ANS foi apontado para lugar nenhum só
+dentro do worker (uma linha no `/etc/hosts` do contêiner), e a
+`ingestao_beneficiarios` foi disparada à mão. Com a primeira tentativa já
+falhada, a linha foi retirada, e a tentativa seguinte rodou sem intervenção.
+
+### 05. Falha e nova tentativa agendada
+
+![Grid da ingestao_beneficiarios com arquivo_mudou aguardando nova tentativa](05-retry-falha-simulada.png)
+
+Na coluna da run manual de 16/12 22:33, `arquivo_mudou` está em
+`up_for_retry` (ícone laranja): a consulta à ANS deu `ConnectionError`, e o
+Airflow agendou a nova tentativa para 5 minutos depois (`retry_delay` com
+backoff exponencial). As tasks seguintes esperam.
+
+### 06. Recuperação na segunda tentativa
+
+![Grid da ingestao_beneficiarios com a run concluída com sucesso](06-retry-recuperado.png)
+
+A segunda tentativa de `arquivo_mudou` consultou a ANS e terminou com sucesso.
+A run fechou em sucesso (barra de 6 min 42 s, quase toda a espera do retry), e
+`baixar` e `carregar_bronze` ficaram `skipped` porque o arquivo da ANS não
+mudou desde a última carga.
+
+### 07. Registro em `meta.execucoes`
+
+![Consulta a meta.execucoes com a nova tentativa registrada](07-meta-execucoes.png)
+
+O callback de nova tentativa gravou a ocorrência no DW, com a DAG, a task, a
+tentativa que falhou e o erro, consultável por SQL junto com os dados.

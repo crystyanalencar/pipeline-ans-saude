@@ -314,7 +314,10 @@ cada ocorrência em `meta.execucoes`, no DW, com a task, a tentativa e o erro,
 para consultar por SQL junto com os dados. Descartei deixar só no log do
 Airflow, que obriga a abrir task por task. As ingestões tentam de novo três
 vezes com espera que dobra (5, 10 e 20 minutos) e têm limite de 30 minutos por
-task, para um download travado não segurar o worker.
+task, para um download travado não segurar o worker. Para testar, tirei a ANS
+do alcance do worker durante uma execução: a primeira tentativa falhou, ficou
+registrada em `meta.execucoes`, e a seguinte se recuperou sozinha depois que
+devolvi o acesso.
 
 A transformação passou a aceitar uma execução por vez: quando o cadastro e as
 canceladas terminaram juntos, duas execuções do dbt rodaram ao mesmo tempo
