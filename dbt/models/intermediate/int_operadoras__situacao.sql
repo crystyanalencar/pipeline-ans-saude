@@ -8,6 +8,11 @@
 -- seguinte. Uma operadora presente nas duas fontes gera o mesmo evento duas
 -- vezes e o union o reduz a um, então os períodos não se sobrepõem por
 -- construção. Todas as operadoras; o recorte fica na dimensão.
+--
+-- Registro e descredenciamento na mesma data: a ordem põe 'ativa' antes de
+-- 'cancelada', e o período de duração zero que sobra é descartado. Um
+-- descredenciamento anterior ao registro (dado sujo da fonte) passa a valer
+-- na data do registro, senão a operadora ficaria ativa para sempre.
 
 with eventos as (
 
@@ -22,8 +27,16 @@ with eventos as (
 
     union
 
-    select registro_operadora, data_descredenciamento, 'cancelada', motivo_descredenciamento
+    select registro_operadora, greatest(data_descredenciamento, data_registro_ans),
+           'cancelada', motivo_descredenciamento
     from {{ ref('stg_ans__operadoras_canceladas') }}
+    where data_descredenciamento is not null
+
+),
+
+eventos_validos as (
+
+    select * from eventos where data is not null
 
 ),
 
@@ -35,17 +48,28 @@ mudancas as (
     from (
         select
             *,
-            lag(situacao) over (partition by registro_operadora order by data) as situacao_anterior
-        from eventos
+            lag(situacao) over (
+                partition by registro_operadora order by data, situacao = 'cancelada'
+            ) as situacao_anterior
+        from eventos_validos
     ) as e
     where situacao_anterior is distinct from situacao
 
+),
+
+periodos as (
+
+    select
+        registro_operadora,
+        situacao,
+        motivo_descredenciamento,
+        data as valido_de,
+        lead(data) over (
+            partition by registro_operadora order by data, situacao = 'cancelada'
+        ) as valido_ate
+    from mudancas
+
 )
 
-select
-    registro_operadora,
-    situacao,
-    motivo_descredenciamento,
-    data                                                                    as valido_de,
-    lead(data) over (partition by registro_operadora order by data)         as valido_ate
-from mudancas
+select * from periodos
+where valido_ate is null or valido_ate > valido_de

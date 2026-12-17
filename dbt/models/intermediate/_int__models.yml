@@ -75,3 +75,34 @@ models:
           - accepted_values:
               arguments:
                 values: ['311', '41']
+
+unit_tests:
+  - name: situacao_casos_de_borda
+    description: >
+      Datas que os dados da ANS podem trazer e que não podem gerar período
+      vazio nem operadora ativa para sempre: registro e descredenciamento no
+      mesmo dia, descredenciamento anterior ao registro e data de registro
+      vazia na lista de canceladas.
+    model: int_operadoras__situacao
+    given:
+      - input: ref('stg_ans__operadoras')
+        rows:
+          - {registro_operadora: '100001', data_registro_ans: '2020-01-01'}
+      - input: ref('stg_ans__operadoras_canceladas')
+        rows:
+          # Caso normal: ativa até o descredenciamento.
+          - {registro_operadora: '100002', data_registro_ans: '2018-01-01', data_descredenciamento: '2023-06-30', motivo_descredenciamento: 'x'}
+          # Mesmo dia: só o período cancelado.
+          - {registro_operadora: '100003', data_registro_ans: '2019-05-01', data_descredenciamento: '2019-05-01', motivo_descredenciamento: 'x'}
+          # Descredenciamento antes do registro: cancelada desde o registro.
+          - {registro_operadora: '100004', data_registro_ans: '2021-03-01', data_descredenciamento: '2020-01-01', motivo_descredenciamento: 'x'}
+          # Registro vazio (nulo na staging): só o cancelamento.
+          - {registro_operadora: '100005', data_registro_ans: null, data_descredenciamento: '2022-01-01', motivo_descredenciamento: 'x'}
+    expect:
+      rows:
+        - {registro_operadora: '100001', situacao: ativa, valido_de: '2020-01-01', valido_ate: null}
+        - {registro_operadora: '100002', situacao: ativa, valido_de: '2018-01-01', valido_ate: '2023-06-30'}
+        - {registro_operadora: '100002', situacao: cancelada, valido_de: '2023-06-30', valido_ate: null}
+        - {registro_operadora: '100003', situacao: cancelada, valido_de: '2019-05-01', valido_ate: null}
+        - {registro_operadora: '100004', situacao: cancelada, valido_de: '2021-03-01', valido_ate: null}
+        - {registro_operadora: '100005', situacao: cancelada, valido_de: '2022-01-01', valido_ate: null}
