@@ -3,6 +3,7 @@
 -- fct_operadora_trimestre (definidas só lá); o fechamento de contas traz a
 -- conta e os valores; operadora sem cadastro vem da contabilidade inteira,
 -- de qualquer modalidade, porque sem cadastro não há como saber se é Unimed.
+-- Cadastro aqui é o de ativas ou a lista de canceladas.
 
 with fct as (
 
@@ -59,6 +60,17 @@ por_trimestre as (
         'contabilidade sem beneficiários médico-hospitalares no trimestre'
     from fct where sem_beneficiarios
 
+    union all
+
+    select
+        'publicou_apos_cancelamento',
+        registro_operadora,
+        trimestre,
+        null,
+        null,
+        'contabilidade de trimestre posterior ao descredenciamento da operadora'
+    from fct where publicou_apos_cancelamento
+
 ),
 
 fechamento as (
@@ -86,11 +98,13 @@ sem_cadastro as (
         null::text               as cd_conta,
         null::numeric            as valor_encontrado,
         'contabilidade de ' || min(c.trimestre) || ' a ' || max(c.trimestre)
-            || ' sem a operadora em nenhuma foto do cadastro' as detalhe
+            || ' sem a operadora no cadastro de ativas nem no de canceladas' as detalhe
     from {{ ref('int_contabil__valor_trimestre') }} as c
     where c.cd_conta = '311'
       and c.registro_operadora not in (
           select registro_operadora from {{ ref('stg_ans__operadoras') }}
+          union
+          select registro_operadora from {{ ref('stg_ans__operadoras_canceladas') }}
       )
     group by c.registro_operadora
 

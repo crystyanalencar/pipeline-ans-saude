@@ -250,11 +250,8 @@ ANS não guarda fotos antigas, o histórico só começa na primeira foto que
 guardei, e os trimestres anteriores usam a primeira versão conhecida; daqui
 para frente, uma mudança no cadastro já separa os trimestres.
 
-As operadoras canceladas não estão no cadastro de ativas, então a gold compara
-as Unimed ativas hoje, com o viés de sobrevivência que isso traz; descartei
-ingerir as canceladas no prazo do trabalho. A sinistralidade sai por trimestre
-e nos últimos 12 meses, que não oscila com a sazonalidade e é a usada para
-comparar operadoras.
+A sinistralidade sai por trimestre e nos últimos 12 meses, que não oscila com
+a sazonalidade e é a usada para comparar operadoras.
 
 ## Porta de qualidade
 
@@ -275,3 +272,26 @@ milhões de linhas, e conferi-la a cada execução pesaria mais que o resto da
 transformação. Num clone sem o histórico da contabilidade, as conferências
 da CNU avisam em vez de reprovar, e continuam reprovando quando o dado existe
 e está errado.
+
+## Operadoras canceladas
+
+Só com o cadastro de ativas, a gold comparava as Unimed que sobreviveram até
+hoje, e 330 operadoras com contabilidade apareciam como sem cadastro. Passei a
+ingerir a lista de canceladas da ANS, que traz a data e o motivo do
+descredenciamento, num ramo próprio da DAG do cadastro: uma falha nele não
+impede a foto das ativas, que não pode ser refeita em outro dia.
+
+Na dimensão, transformei as datas de registro e de descredenciamento em
+eventos e cada evento abre um período com a situação (ativa ou cancelada).
+Assim a validade da situação é sempre uma data de negócio da ANS, e uma
+operadora que apareça nas duas listas gera o mesmo evento duas vezes, sem
+períodos sobrepostos. Cruzei esses períodos com o histórico do snapshot, em vez
+de usar só os atributos mais recentes, para não perder o CDC na gold.
+Descartei uma dimensão separada para as canceladas, que obrigaria o fato e quem
+consulta a escolher entre duas tabelas para a mesma operadora.
+
+Entraram 107 Unimed canceladas, e as operadoras sem cadastro caíram de 330 para
+9. Criei a regra de contabilidade publicada depois do descredenciamento, que
+não marcou nenhum caso. A regra de trimestre sem beneficiários passou de 3 para
+65 linhas: 25 das 27 operadoras são canceladas que seguiram entregando
+contabilidade nos últimos trimestres sem informar beneficiários.

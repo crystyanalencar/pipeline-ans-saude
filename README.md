@@ -93,15 +93,16 @@ A `gold.fct_operadora_trimestre` tem uma linha por Unimed e trimestre: receita
 (conta 311), custo assistencial (41), sinistralidade no trimestre e nos últimos
 12 meses, beneficiários médico-hospitalares e receita e custo por beneficiário
 por mês. Os dados da operadora vêm da `gold.dim_operadoras`, pela
-`operadora_sk`.
+`operadora_sk`: ela inclui as Unimed já canceladas, com a situação (ativa ou
+cancelada) e o motivo do descredenciamento válidos em cada período.
 
 Linhas que quebram uma regra de negócio são publicadas, com
 `tem_inconsistencia = true` e uma coluna por regra. A
 `gold.inconsistencias` traz uma linha por problema, com o tipo e o detalhe:
 contas 311 e 41 que não fecham com as filhas, sinistralidade fora de 20% a
 150%, variação atípica da receita por beneficiário, receita ou custo não
-positivo, trimestre sem beneficiários e operadora com contabilidade sem
-cadastro. Os limites ficam em `vars` no `dbt/dbt_project.yml`.
+positivo, trimestre sem beneficiários, contabilidade publicada depois do
+descredenciamento e operadora com contabilidade sem cadastro. Os limites ficam em `vars` no `dbt/dbt_project.yml`.
 
 ```bash
 docker compose exec postgres-dw psql -U ans -d ans -c "

@@ -1,9 +1,13 @@
-"""Ingestão diária do cadastro de operadoras ativas da ANS na camada bronze.
+"""Ingestão diária do cadastro de operadoras da ANS na camada bronze.
 
 O Relatorio_cadop.csv é uma foto do dia: a ANS reescreve o arquivo toda
 madrugada e ele não tem coluna de última atualização. Por isso cada execução
 guarda a foto inteira com a data de carga, e o histórico (CDC) sai da
 comparação entre fotos no dbt snapshot.
+
+As operadoras canceladas vêm de outro arquivo, uma lista acumulada com a data
+e o motivo do descredenciamento, carregada num ramo independente: uma falha
+nele não impede a foto das ativas, que não pode ser refeita em outro dia.
 """
 
 from __future__ import annotations
@@ -19,7 +23,8 @@ from airflow.providers.postgres.hooks.postgres import PostgresHook
 from airflow.sdk import dag, get_current_context, task
 from airflow.timetables.trigger import CronTriggerTimetable
 
-from assets import BRONZE_CADOP
+import canceladas
+from assets import BRONZE_CADOP, BRONZE_CADOP_CANCELADAS
 
 URL_CADOP = (
     "https://dadosabertos.ans.gov.br/FTP/PDA/"
@@ -158,6 +163,26 @@ def ingestao_cadop():
         return len(linhas)
 
     carregar_bronze(baixar())
+
+    @task.short_circuit
+    def canceladas_mudou() -> bool:
+        return canceladas.precisa_carregar(
+            canceladas.publicacao_gravada(), canceladas.publicado_em()
+        )
+
+    @task
+    def baixar_canceladas() -> dict:
+        return canceladas.baixar()
+
+    # Marca a bronze das canceladas como atualizada; dispara a
+    # transformacao_dbt.
+    @task(outlets=[BRONZE_CADOP_CANCELADAS])
+    def carregar_canceladas(arquivo: dict) -> int:
+        return canceladas.carregar(arquivo)
+
+    arquivo_canceladas = baixar_canceladas()
+    canceladas_mudou() >> arquivo_canceladas
+    carregar_canceladas(arquivo_canceladas)
 
 
 ingestao_cadop()

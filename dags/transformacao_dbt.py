@@ -12,7 +12,12 @@ from datetime import datetime, timezone
 
 from cosmos import DbtDag, ExecutionConfig, ProfileConfig, ProjectConfig, RenderConfig
 
-from assets import BRONZE_BENEFICIARIOS, BRONZE_CADOP, BRONZE_CONTABIL
+from assets import (
+    BRONZE_BENEFICIARIOS,
+    BRONZE_CADOP,
+    BRONZE_CADOP_CANCELADAS,
+    BRONZE_CONTABIL,
+)
 
 DBT_DIR = "/opt/airflow/dbt"
 
@@ -32,9 +37,15 @@ transformacao_dbt = DbtDag(
     # contas) vira task própria, depois de todos eles; sem isso o Cosmos o
     # prende a um só e ele roda antes de o outro terminar.
     render_config=RenderConfig(should_detach_multiple_parents_tests=True),
-    # Roda quando qualquer bronze é atualizada: o cadastro (todo dia), a
-    # contabilidade (trimestre novo ou republicado) ou os beneficiários (mensal).
-    schedule=(BRONZE_CADOP | BRONZE_CONTABIL | BRONZE_BENEFICIARIOS),
+    # Roda quando qualquer bronze é atualizada: o cadastro (todo dia), as
+    # canceladas (lista nova publicada), a contabilidade (trimestre novo ou
+    # republicado) ou os beneficiários (mensal).
+    schedule=(
+        BRONZE_CADOP
+        | BRONZE_CADOP_CANCELADAS
+        | BRONZE_CONTABIL
+        | BRONZE_BENEFICIARIOS
+    ),
     start_date=datetime(2026, 12, 1, tzinfo=timezone.utc),
     catchup=False,
     default_args={"retries": 1},

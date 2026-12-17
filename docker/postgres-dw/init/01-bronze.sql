@@ -32,6 +32,35 @@ CREATE TABLE IF NOT EXISTS bronze.cadop (
     _carregado_em timestamptz NOT NULL DEFAULT now()
 );
 
+-- Operadoras canceladas: lista acumulada, substituída inteira a cada
+-- publicação nova (_publicado_em).
+CREATE TABLE IF NOT EXISTS bronze.cadop_canceladas (
+    registro_operadora text,
+    cnpj text,
+    razao_social text,
+    nome_fantasia text,
+    modalidade text,
+    logradouro text,
+    numero text,
+    complemento text,
+    bairro text,
+    cidade text,
+    uf text,
+    cep text,
+    ddd text,
+    telefone text,
+    fax text,
+    endereco_eletronico text,
+    representante text,
+    cargo_representante text,
+    regiao_de_comercializacao text,
+    data_registro_ans text,
+    data_descredenciamento text,
+    motivo_do_descredenciamento text,
+    _publicado_em timestamptz NOT NULL,
+    _carregado_em timestamptz NOT NULL DEFAULT now()
+);
+
 -- Demonstrações contábeis: um bloco de linhas por trimestre.
 CREATE TABLE IF NOT EXISTS bronze.contabil (
     data text,

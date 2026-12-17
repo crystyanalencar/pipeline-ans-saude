@@ -28,6 +28,21 @@ sources:
             data_tests:
               - not_null
 
+      - name: cadop_canceladas
+        description: >
+          Operadoras canceladas (Relatorio_cadop_canceladas.csv), com data e
+          motivo do descredenciamento. Lista acumulada: a carga substitui a
+          tabela inteira quando a ANS publica arquivo novo. Sem freshness: a
+          carga só acontece quando o arquivo muda, então tempo sem carga não
+          indica falha.
+        columns:
+          - name: registro_operadora
+            data_tests:
+              - not_null
+          - name: data_descredenciamento
+            data_tests:
+              - not_null
+
       - name: contabil
         description: >
           Demonstrações contábeis trimestrais (um zip por trimestre, desde

@@ -47,6 +47,25 @@ models:
         data_tests:
           - not_null
 
+  - name: stg_ans__operadoras_canceladas
+    description: >
+      Operadoras que saíram do registro da ANS, tipadas, com vazios como nulo.
+      Uma linha por operadora.
+    columns:
+      - name: registro_operadora
+        data_tests:
+          - not_null
+          - unique
+      - name: data_registro_ans
+        data_tests:
+          - not_null
+      - name: data_descredenciamento
+        description: Fim do registro na ANS.
+        data_tests:
+          - not_null
+      - name: motivo_descredenciamento
+        description: Motivo publicado pela ANS (pedido, liquidação, incorporação etc.).
+
   - name: stg_ans__beneficiarios
     description: >
       Beneficiários por operadora, mês e tipo de carteira, tipados. Uma linha

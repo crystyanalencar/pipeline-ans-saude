@@ -1,6 +1,29 @@
 version: 2
 
 models:
+  - name: int_operadoras__situacao
+    description: >
+      Situação de cada operadora no registro da ANS (ativa ou cancelada) ao
+      longo do tempo, montada a partir das datas de registro e de
+      descredenciamento. Uma linha por período; valido_ate nulo é o atual.
+      Todas as operadoras; o recorte fica na dimensão.
+    data_tests:
+      - unique:
+          name: situacao_operadora_periodo_unico
+          column_name: "registro_operadora || '|' || valido_de"
+    columns:
+      - name: registro_operadora
+        data_tests:
+          - not_null
+      - name: situacao
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [ativa, cancelada]
+      - name: valido_de
+        data_tests:
+          - not_null
+
   - name: int_contabil__valor_trimestre
     description: >
       Valor de cada conta de resultado (receitas e despesas, grupos 3 e 4)

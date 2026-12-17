@@ -1,12 +1,14 @@
 models:
   - name: dim_operadoras
     description: >
-      Operadoras do recorte (cooperativas médicas Unimed), uma linha por versão
-      do cadastro. Os fatos se ligam à versão válida no período pela
-      operadora_sk.
+      Operadoras do recorte (cooperativas médicas Unimed), ativas e
+      canceladas. Uma linha por intervalo em que não mudam nem a situação
+      (datas de registro e descredenciamento da ANS) nem os atributos do
+      cadastro (histórico do snapshot). Os fatos se ligam à versão válida no
+      período pela operadora_sk.
     columns:
       - name: operadora_sk
-        description: Chave da versão (dbt_scd_id do snapshot).
+        description: Chave da versão (registro da operadora + início da validade).
         data_tests:
           - unique
           - not_null
@@ -19,6 +21,21 @@ models:
               name: uma_versao_atual_por_operadora
               config:
                 where: "eh_atual"
+      - name: situacao
+        description: Ativa ou cancelada no registro da ANS durante o intervalo.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [ativa, cancelada]
+      - name: motivo_descredenciamento
+        description: Preenchido nos intervalos em que a operadora está cancelada.
+      - name: valido_de
+        description: >
+          Início do intervalo: registro na ANS, descredenciamento ou mudança no
+          cadastro, o que vier por último.
+        data_tests:
+          - not_null
 
   - name: fct_operadora_trimestre
     description: >
@@ -46,6 +63,10 @@ models:
         description: Primeiro dia do trimestre.
         data_tests:
           - not_null
+      - name: situacao_no_trimestre
+        description: >
+          Situação da operadora no fim do trimestre (ativa ou cancelada); nula
+          em trimestre anterior ao registro na ANS.
       - name: receita
         description: Conta 311, contraprestações líquidas, no trimestre.
       - name: custo_assistencial
@@ -70,8 +91,8 @@ models:
         description: >
           Alguma regra de negócio marcada na linha (receita_ou_custo_nao_positivo,
           sinistralidade_fora_da_faixa, variacao_atipica, sem_beneficiarios,
-          conta_nao_fecha). Não bloqueia a publicação; detalhe em
-          inconsistencias.
+          conta_nao_fecha, publicou_apos_cancelamento). Não bloqueia a
+          publicação; detalhe em inconsistencias.
         data_tests:
           - not_null
 
@@ -92,6 +113,7 @@ models:
                   - variacao_atipica
                   - sem_beneficiarios
                   - conta_nao_fecha
+                  - publicou_apos_cancelamento
                   - operadora_sem_cadastro
       - name: registro_operadora
         data_tests:

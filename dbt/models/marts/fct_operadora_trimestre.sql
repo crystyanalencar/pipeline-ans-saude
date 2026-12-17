@@ -6,9 +6,8 @@
 -- ausentes no trimestre deixam nulos os valores por beneficiário.
 --
 -- operadora_sk aponta para a versão do cadastro vigente no último dia do
--- trimestre. O histórico do cadastro só começa na primeira foto guardada, e a
--- ANS não publica fotos antigas; trimestre anterior a ela usa a primeira
--- versão conhecida.
+-- trimestre, incluindo as operadoras já canceladas. Trimestre anterior ao
+-- registro na ANS usa a primeira versão conhecida.
 --
 -- Valores como a operadora publicou, sem abs(): receita ou custo negativo é
 -- caso para a tabela de inconsistências, não para correção aqui.
@@ -58,7 +57,9 @@ versao_no_trimestre as (
     select
         janela.registro_operadora,
         janela.trimestre,
-        dim.operadora_sk
+        dim.operadora_sk,
+        dim.situacao,
+        dim.valido_de as situacao_desde
     from janela
     join {{ ref('dim_operadoras') }} as dim
         on dim.registro_operadora = janela.registro_operadora
@@ -81,6 +82,11 @@ metricas as (
 
     select
         coalesce(versao_no_trimestre.operadora_sk, primeira_versao.operadora_sk) as operadora_sk,
+        versao_no_trimestre.situacao                                             as situacao_no_trimestre,
+        -- Trimestre inteiro depois do descredenciamento; o trimestre em que a
+        -- operadora saiu ainda tem operação legítima.
+        coalesce(versao_no_trimestre.situacao = 'cancelada'
+            and janela.trimestre >= versao_no_trimestre.situacao_desde, false)   as publicou_apos_cancelamento,
         janela.registro_operadora,
         janela.trimestre,
         janela.anterior_consecutivo,
@@ -162,6 +168,7 @@ select
     operadora_sk,
     registro_operadora,
     trimestre,
+    situacao_no_trimestre,
     receita,
     custo_assistencial,
     sinistralidade,
@@ -178,9 +185,11 @@ select
     variacao_atipica,
     sem_beneficiarios,
     conta_nao_fecha,
+    publicou_apos_cancelamento,
     receita_ou_custo_nao_positivo
         or sinistralidade_fora_da_faixa
         or variacao_atipica
         or sem_beneficiarios
-        or conta_nao_fecha as tem_inconsistencia
+        or conta_nao_fecha
+        or publicou_apos_cancelamento as tem_inconsistencia
 from regras
