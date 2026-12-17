@@ -17,8 +17,8 @@ tipado as (
         nullif(trim(modalidade), '')                     as modalidade,
         nullif(trim(cidade), '')                         as cidade,
         nullif(trim(uf), '')                             as uf,
-        data_registro_ans::date                          as data_registro_ans,
-        data_descredenciamento::date                     as data_descredenciamento,
+        nullif(trim(data_registro_ans), '')::date        as data_registro_ans,
+        nullif(trim(data_descredenciamento), '')::date   as data_descredenciamento,
         nullif(trim(motivo_do_descredenciamento), '')    as motivo_descredenciamento,
         _publicado_em                                    as publicado_em
 
