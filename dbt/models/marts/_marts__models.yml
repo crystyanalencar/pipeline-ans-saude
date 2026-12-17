@@ -62,3 +62,46 @@ models:
         description: Receita / beneficiários médico-hospitalares / 3.
       - name: custo_por_beneficiario_mes
         description: Custo assistencial / beneficiários médico-hospitalares / 3.
+      - name: variacao_receita_por_beneficiario
+        description: >
+          Variação da receita por beneficiário sobre o trimestre imediatamente
+          anterior; nula se ele falta.
+      - name: tem_inconsistencia
+        description: >
+          Alguma regra de negócio marcada na linha (receita_ou_custo_nao_positivo,
+          sinistralidade_fora_da_faixa, variacao_atipica, sem_beneficiarios,
+          conta_nao_fecha). Não bloqueia a publicação; detalhe em
+          inconsistencias.
+        data_tests:
+          - not_null
+
+  - name: inconsistencias
+    description: >
+      Uma linha por problema nos dados enviados à ANS: regras de negócio da
+      fct_operadora_trimestre, contas 311 e 41 que não fecham com as filhas e
+      operadoras com contabilidade sem cadastro.
+    columns:
+      - name: tipo
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - receita_ou_custo_nao_positivo
+                  - sinistralidade_fora_da_faixa
+                  - variacao_atipica
+                  - sem_beneficiarios
+                  - conta_nao_fecha
+                  - operadora_sem_cadastro
+      - name: registro_operadora
+        data_tests:
+          - not_null
+      - name: trimestre
+        data_tests:
+          - not_null
+      - name: valor_encontrado
+        description: >
+          Valor que disparou a regra (sinistralidade, variação, diferença entre
+          a conta e as filhas, menor entre receita e custo).
+      - name: detalhe
+        description: O caso em texto, para leitura direta.

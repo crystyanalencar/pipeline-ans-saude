@@ -12,6 +12,10 @@
 --
 -- Valores como a operadora publicou, sem abs(): receita ou custo negativo é
 -- caso para a tabela de inconsistências, não para correção aqui.
+--
+-- Regras de negócio (colunas booleanas no fim) não bloqueiam a publicação:
+-- marcam a linha, e gold.inconsistencias detalha cada caso. Os limites ficam
+-- em vars do projeto.
 
 with resultado as (
 
@@ -36,7 +40,10 @@ janela as (
         (trimestre + interval '3 months' - interval '1 day')::date as fim_trimestre,
         sum(receita) over ultimos_12m            as receita_12m,
         sum(custo_assistencial) over ultimos_12m as custo_assistencial_12m,
-        count(*) over ultimos_12m                as trimestres_12m
+        count(*) over ultimos_12m                as trimestres_12m,
+        lag(trimestre) over (
+            partition by registro_operadora order by trimestre
+        ) = trimestre - interval '3 months'      as anterior_consecutivo
     from resultado
     window ultimos_12m as (
         partition by registro_operadora
@@ -68,34 +75,112 @@ primeira_versao as (
     from {{ ref('dim_operadoras') }}
     order by registro_operadora, valido_de
 
+),
+
+metricas as (
+
+    select
+        coalesce(versao_no_trimestre.operadora_sk, primeira_versao.operadora_sk) as operadora_sk,
+        janela.registro_operadora,
+        janela.trimestre,
+        janela.anterior_consecutivo,
+        janela.receita,
+        janela.custo_assistencial,
+        janela.custo_assistencial / nullif(janela.receita, 0)                    as sinistralidade,
+        case when janela.trimestres_12m = 4 then janela.receita_12m end          as receita_12m,
+        case when janela.trimestres_12m = 4 then janela.custo_assistencial_12m end
+                                                                                 as custo_assistencial_12m,
+        case when janela.trimestres_12m = 4
+            then janela.custo_assistencial_12m / nullif(janela.receita_12m, 0)
+        end                                                                      as sinistralidade_12m,
+        benef.beneficiarios_medico_hospitalar,
+        benef.beneficiarios_total,
+        -- Por beneficiário médico-hospitalar e por mês (trimestre / 3), a
+        -- unidade usada para comparar operadoras de tamanhos diferentes.
+        janela.receita / nullif(benef.beneficiarios_medico_hospitalar, 0) / 3   as receita_por_beneficiario_mes,
+        janela.custo_assistencial / nullif(benef.beneficiarios_medico_hospitalar, 0) / 3
+                                                                                 as custo_por_beneficiario_mes
+    from janela
+    left join versao_no_trimestre
+        on versao_no_trimestre.registro_operadora = janela.registro_operadora
+        and versao_no_trimestre.trimestre = janela.trimestre
+    left join primeira_versao
+        on primeira_versao.registro_operadora = janela.registro_operadora
+    left join {{ ref('int_beneficiarios__trimestre') }} as benef
+        on benef.registro_operadora = janela.registro_operadora
+        and benef.trimestre = janela.trimestre
+
+),
+
+variacao as (
+
+    -- Variação da receita por beneficiário contra o trimestre imediatamente
+    -- anterior; nula se ele falta, para não comparar com um ano atrás.
+    select
+        *,
+        case when anterior_consecutivo then
+            receita_por_beneficiario_mes / nullif(
+                lag(receita_por_beneficiario_mes) over (
+                    partition by registro_operadora order by trimestre
+                ), 0
+            ) - 1
+        end as variacao_receita_por_beneficiario
+    from metricas
+
+),
+
+fechamento as (
+
+    select distinct registro_operadora, trimestre
+    from {{ ref('int_contabil__fechamento') }}
+
+),
+
+regras as (
+
+    select
+        variacao.*,
+        coalesce(variacao.receita <= 0 or variacao.custo_assistencial <= 0, true)
+            as receita_ou_custo_nao_positivo,
+        coalesce(variacao.sinistralidade not between {{ var('sinistralidade_min') }}
+            and {{ var('sinistralidade_max') }}, false)
+            as sinistralidade_fora_da_faixa,
+        coalesce(abs(variacao.variacao_receita_por_beneficiario) > {{ var('variacao_max') }}, false)
+            as variacao_atipica,
+        variacao.beneficiarios_medico_hospitalar is null
+            as sem_beneficiarios,
+        fechamento.registro_operadora is not null
+            as conta_nao_fecha
+    from variacao
+    left join fechamento
+        on fechamento.registro_operadora = variacao.registro_operadora
+        and fechamento.trimestre = variacao.trimestre
+
 )
 
 select
-    coalesce(versao_no_trimestre.operadora_sk, primeira_versao.operadora_sk) as operadora_sk,
-    janela.registro_operadora,
-    janela.trimestre,
-    janela.receita,
-    janela.custo_assistencial,
-    janela.custo_assistencial / nullif(janela.receita, 0)                    as sinistralidade,
-    case when janela.trimestres_12m = 4 then janela.receita_12m end          as receita_12m,
-    case when janela.trimestres_12m = 4 then janela.custo_assistencial_12m end
-                                                                             as custo_assistencial_12m,
-    case when janela.trimestres_12m = 4
-        then janela.custo_assistencial_12m / nullif(janela.receita_12m, 0)
-    end                                                                      as sinistralidade_12m,
-    benef.beneficiarios_medico_hospitalar,
-    benef.beneficiarios_total,
-    -- Por beneficiário médico-hospitalar e por mês (trimestre / 3), a unidade
-    -- usada para comparar operadoras de tamanhos diferentes.
-    janela.receita / nullif(benef.beneficiarios_medico_hospitalar, 0) / 3   as receita_por_beneficiario_mes,
-    janela.custo_assistencial / nullif(benef.beneficiarios_medico_hospitalar, 0) / 3
-                                                                             as custo_por_beneficiario_mes
-from janela
-left join versao_no_trimestre
-    on versao_no_trimestre.registro_operadora = janela.registro_operadora
-    and versao_no_trimestre.trimestre = janela.trimestre
-left join primeira_versao
-    on primeira_versao.registro_operadora = janela.registro_operadora
-left join {{ ref('int_beneficiarios__trimestre') }} as benef
-    on benef.registro_operadora = janela.registro_operadora
-    and benef.trimestre = janela.trimestre
+    operadora_sk,
+    registro_operadora,
+    trimestre,
+    receita,
+    custo_assistencial,
+    sinistralidade,
+    receita_12m,
+    custo_assistencial_12m,
+    sinistralidade_12m,
+    beneficiarios_medico_hospitalar,
+    beneficiarios_total,
+    receita_por_beneficiario_mes,
+    custo_por_beneficiario_mes,
+    variacao_receita_por_beneficiario,
+    receita_ou_custo_nao_positivo,
+    sinistralidade_fora_da_faixa,
+    variacao_atipica,
+    sem_beneficiarios,
+    conta_nao_fecha,
+    receita_ou_custo_nao_positivo
+        or sinistralidade_fora_da_faixa
+        or variacao_atipica
+        or sem_beneficiarios
+        or conta_nao_fecha as tem_inconsistencia
+from regras

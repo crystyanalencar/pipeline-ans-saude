@@ -3,6 +3,8 @@
 -- contraprestações ~R$ 2,13 bi); no 3T2026, ~1,71 milhão de beneficiários
 -- médico-hospitalares. Pega erro de pivô das contas, de sinal ou de junção
 -- com os beneficiários. Devolve uma linha por conferência que falhou.
+-- Trimestre ainda não carregado não reprova aqui: quem avisa é
+-- cnu_trimestres_de_referencia.
 
 with cnu as (
 
@@ -11,12 +13,7 @@ with cnu as (
 
 )
 
-select '2T2026 ausente' as conferencia
-where not exists (select 1 from cnu where trimestre = '2026-04-01')
-
-union all
-
-select 'sinistralidade 2T2026 fora de 65%-75%'
+select 'sinistralidade 2T2026 fora de 65%-75%' as conferencia
 from cnu
 where trimestre = '2026-04-01'
   and (sinistralidade is null or sinistralidade not between 0.65 and 0.75)

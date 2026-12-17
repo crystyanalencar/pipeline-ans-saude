@@ -76,6 +76,10 @@ docker compose exec airflow-scheduler airflow backfill create \
 Toda segunda a `revisao_contabil` recarrega os trimestres que a ANS
 republicou.
 
+Sem o backfill, a transformação roda, mas o teste
+`cnu_trimestres_de_referencia` avisa que os trimestres usados nas
+conferências da Unimed CNU (2019 e 2T2026) ainda não foram carregados.
+
 ### Beneficiários
 
 Ao ativar a `ingestao_beneficiarios`, a primeira run carrega o arquivo atual
@@ -90,6 +94,14 @@ A `gold.fct_operadora_trimestre` tem uma linha por Unimed e trimestre: receita
 12 meses, beneficiários médico-hospitalares e receita e custo por beneficiário
 por mês. Os dados da operadora vêm da `gold.dim_operadoras`, pela
 `operadora_sk`.
+
+Linhas que quebram uma regra de negócio são publicadas, com
+`tem_inconsistencia = true` e uma coluna por regra. A
+`gold.inconsistencias` traz uma linha por problema, com o tipo e o detalhe:
+contas 311 e 41 que não fecham com as filhas, sinistralidade fora de 20% a
+150%, variação atípica da receita por beneficiário, receita ou custo não
+positivo, trimestre sem beneficiários e operadora com contabilidade sem
+cadastro. Os limites ficam em `vars` no `dbt/dbt_project.yml`.
 
 ```bash
 docker compose exec postgres-dw psql -U ans -d ans -c "

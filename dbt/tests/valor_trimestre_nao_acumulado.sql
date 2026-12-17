@@ -5,7 +5,8 @@
 --      Acumulado no semestre daria o dobro.
 --   2. 2019 (sem saldo inicial): a soma dos quatro trimestres da conta 311
 --      tem que fechar com o saldo final do 4º trimestre.
--- Devolve uma linha por conferência que falhou.
+-- Devolve uma linha por conferência que falhou. Trimestre de referência ainda
+-- não carregado não reprova aqui: quem avisa é cnu_trimestres_de_referencia.
 
 with cnu as (
 
@@ -30,8 +31,8 @@ faixa as (
     where (conferencia like '%311' and valor not between 2.0e9 and 2.3e9)
        or (conferencia like '%41' and valor not between 1.4e9 and 1.6e9)
     union all
-    select 'contas 311 e 41 ausentes no 2T2026'
-    where (select count(*) from segundo_tri_2026) <> 2
+    select 'só uma das contas 311 e 41 no 2T2026'
+    where (select count(*) from segundo_tri_2026) = 1
 
 ),
 
@@ -50,7 +51,7 @@ fechamento as (
 
     select 'soma 2019 não fecha com o saldo de dezembro' as conferencia
     from ano_2019
-    where trimestres <> 4 or abs(soma_trimestres - saldo_dezembro) > 0.01
+    where trimestres = 4 and abs(soma_trimestres - saldo_dezembro) > 0.01
 
 )
 

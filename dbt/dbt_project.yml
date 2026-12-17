@@ -32,3 +32,8 @@ vars:
   recorte_modalidade: Cooperativa Médica
   recorte_razao_social: UNIMED
   operadora_destaque: "339679"
+  # Regras de negócio da gold: fora destes limites a linha é marcada e entra
+  # em gold.inconsistencias, sem bloquear a publicação.
+  sinistralidade_min: 0.2
+  sinistralidade_max: 1.5
+  variacao_max: 0.5  # variação trimestral da receita por beneficiário

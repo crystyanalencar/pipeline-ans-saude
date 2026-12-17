@@ -255,3 +255,23 @@ as Unimed ativas hoje, com o viés de sobrevivência que isso traz; descartei
 ingerir as canceladas no prazo do trabalho. A sinistralidade sai por trimestre
 e nos últimos 12 meses, que não oscila com a sazonalidade e é a usada para
 comparar operadoras.
+
+## Porta de qualidade
+
+O dado real da ANS tem erros, então nem todo teste pode bloquear: se
+bloqueasse, a gold nunca seria publicada. Separei dois níveis. Testes
+estruturais (chave única, não nulo, relacionamento, plano de contas,
+conferência da CNU) reprovam e o Cosmos não publica o que vem depois; regras
+de negócio (receita ou custo não positivo, sinistralidade fora de 20% a 150%,
+variação da receita por beneficiário acima de 50%, conta que não fecha) só
+marcam a linha da gold e entram numa tabela de inconsistências, com um aviso
+no resultado do dbt. Descartei tirar as linhas marcadas da gold, que sumiria
+com operadoras do comparativo sem ninguém ver.
+
+As regras ficam definidas uma vez, em colunas da gold, e a tabela de
+inconsistências só as detalha. O fechamento com as contas filhas confere só
+a 311 e a 41, as contas publicadas: a árvore inteira abaixo delas tem 5,7
+milhões de linhas, e conferi-la a cada execução pesaria mais que o resto da
+transformação. Num clone sem o histórico da contabilidade, as conferências
+da CNU avisam em vez de reprovar, e continuam reprovando quando o dado existe
+e está errado.
