@@ -94,9 +94,20 @@ cruzado as (
 
 ),
 
+positivos as (
+
+    -- Duas versões do snapshot no mesmo dia (o mesmo dia de cadastro
+    -- recarregado com conteúdo diferente) viram datas iguais: a primeira dá
+    -- um intervalo de duração zero, que não representa nenhum dia e repetiria
+    -- a chave (registro, valido_de) da seguinte.
+    select * from cruzado
+    where valido_ate is null or valido_ate > valido_de
+
+),
+
 recorte as (
 
-    select * from cruzado
+    select * from positivos
     where modalidade = '{{ var("recorte_modalidade") }}'
       and razao_social ilike '%{{ var("recorte_razao_social") }}%'
 
