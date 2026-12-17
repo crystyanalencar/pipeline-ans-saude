@@ -6,8 +6,14 @@
 -- ausentes no trimestre deixam nulos os valores por beneficiário.
 --
 -- operadora_sk aponta para a versão do cadastro vigente no último dia do
--- trimestre, incluindo as operadoras já canceladas. Trimestre anterior ao
--- registro na ANS usa a primeira versão conhecida.
+-- trimestre, incluindo as operadoras já canceladas. Sem versão vigente nesse
+-- dia, vale a última que começou antes dele (a operadora saiu do cadastro de
+-- ativas e ainda não entrou na lista de canceladas); trimestre anterior ao
+-- início do histórico usa a primeira versão conhecida.
+--
+-- A situação no trimestre vem da linha do tempo de situação, e não da versão
+-- da dimensão: o período 'cancelada' começa na data do descredenciamento, e a
+-- dimensão parte esse período sempre que um atributo muda.
 --
 -- Valores como a operadora publicou, sem abs(): receita ou custo negativo é
 -- caso para a tabela de inconsistências, não para correção aqui.
@@ -34,12 +40,16 @@ janela as (
 
     -- Últimos 12 meses: soma dos 4 trimestres até o atual. Só vale com os 4
     -- presentes; a janela por intervalo não estica sobre trimestre faltante.
+    -- A contagem é por conta: um trimestre com receita e sem custo não pode
+    -- entrar numa razão que soma 4 trimestres de um lado e 3 do outro.
     select
         *,
         (trimestre + interval '3 months' - interval '1 day')::date as fim_trimestre,
         sum(receita) over ultimos_12m            as receita_12m,
         sum(custo_assistencial) over ultimos_12m as custo_assistencial_12m,
-        count(*) over ultimos_12m                as trimestres_12m,
+        count(receita) over ultimos_12m          as trimestres_receita_12m,
+        count(custo_assistencial) over ultimos_12m
+                                                 as trimestres_custo_12m,
         lag(trimestre) over (
             partition by registro_operadora order by trimestre
         ) = trimestre - interval '3 months'      as anterior_consecutivo
@@ -54,49 +64,61 @@ janela as (
 
 versao_no_trimestre as (
 
+    -- Os intervalos da dimensão não se sobrepõem, então a última versão que
+    -- começou até o fim do trimestre é a vigente nesse dia, se houver; senão,
+    -- a última antes dele. Nenhuma começou ainda: a primeira.
     select
         janela.registro_operadora,
         janela.trimestre,
-        dim.operadora_sk,
-        dim.situacao,
-        dim.valido_de as situacao_desde
+        versao.operadora_sk
     from janela
-    join {{ ref('dim_operadoras') }} as dim
-        on dim.registro_operadora = janela.registro_operadora
-        and dim.valido_de <= janela.fim_trimestre
-        and (dim.valido_ate is null or dim.valido_ate > janela.fim_trimestre)
+    cross join lateral (
+        select dim.operadora_sk
+        from {{ ref('dim_operadoras') }} as dim
+        where dim.registro_operadora = janela.registro_operadora
+        order by
+            dim.valido_de <= janela.fim_trimestre desc,
+            case when dim.valido_de <= janela.fim_trimestre then dim.valido_de end desc,
+            dim.valido_de
+        limit 1
+    ) as versao
 
 ),
 
-primeira_versao as (
+situacao_no_trimestre as (
 
-    select distinct on (registro_operadora)
-        registro_operadora,
-        operadora_sk
-    from {{ ref('dim_operadoras') }}
-    order by registro_operadora, valido_de
+    select
+        janela.registro_operadora,
+        janela.trimestre,
+        situacao.situacao,
+        situacao.valido_de as situacao_desde
+    from janela
+    join {{ ref('int_operadoras__situacao') }} as situacao
+        on situacao.registro_operadora = janela.registro_operadora
+        and situacao.valido_de <= janela.fim_trimestre
+        and (situacao.valido_ate is null or situacao.valido_ate > janela.fim_trimestre)
 
 ),
 
 metricas as (
 
     select
-        coalesce(versao_no_trimestre.operadora_sk, primeira_versao.operadora_sk) as operadora_sk,
-        versao_no_trimestre.situacao                                             as situacao_no_trimestre,
+        versao_no_trimestre.operadora_sk,
+        situacao_no_trimestre.situacao                                           as situacao_no_trimestre,
         -- Trimestre inteiro depois do descredenciamento; o trimestre em que a
         -- operadora saiu ainda tem operação legítima.
-        coalesce(versao_no_trimestre.situacao = 'cancelada'
-            and janela.trimestre >= versao_no_trimestre.situacao_desde, false)   as publicou_apos_cancelamento,
+        coalesce(situacao_no_trimestre.situacao = 'cancelada'
+            and janela.trimestre >= situacao_no_trimestre.situacao_desde, false) as publicou_apos_cancelamento,
         janela.registro_operadora,
         janela.trimestre,
         janela.anterior_consecutivo,
         janela.receita,
         janela.custo_assistencial,
         janela.custo_assistencial / nullif(janela.receita, 0)                    as sinistralidade,
-        case when janela.trimestres_12m = 4 then janela.receita_12m end          as receita_12m,
-        case when janela.trimestres_12m = 4 then janela.custo_assistencial_12m end
+        case when janela.trimestres_receita_12m = 4 then janela.receita_12m end  as receita_12m,
+        case when janela.trimestres_custo_12m = 4 then janela.custo_assistencial_12m end
                                                                                  as custo_assistencial_12m,
-        case when janela.trimestres_12m = 4
+        case when janela.trimestres_receita_12m = 4 and janela.trimestres_custo_12m = 4
             then janela.custo_assistencial_12m / nullif(janela.receita_12m, 0)
         end                                                                      as sinistralidade_12m,
         benef.beneficiarios_medico_hospitalar,
@@ -110,8 +132,9 @@ metricas as (
     left join versao_no_trimestre
         on versao_no_trimestre.registro_operadora = janela.registro_operadora
         and versao_no_trimestre.trimestre = janela.trimestre
-    left join primeira_versao
-        on primeira_versao.registro_operadora = janela.registro_operadora
+    left join situacao_no_trimestre
+        on situacao_no_trimestre.registro_operadora = janela.registro_operadora
+        and situacao_no_trimestre.trimestre = janela.trimestre
     left join {{ ref('int_beneficiarios__trimestre') }} as benef
         on benef.registro_operadora = janela.registro_operadora
         and benef.trimestre = janela.trimestre
