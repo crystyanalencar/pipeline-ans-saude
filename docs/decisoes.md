@@ -237,6 +237,11 @@ uma ordem de primeiro uso, que dependeria de quem sobe o projeto seguir à
 risca, e fazer o dbt esperar as três fontes, que a contabilidade trimestral
 travaria.
 
+Um segundo code review mostrou que esse script só roda com o volume vazio: um
+banco que já tinha dados não recebia as tabelas novas (canceladas, registro de
+execuções). Passei a aplicar o mesmo DDL idempotente num serviço que roda a
+cada subida, antes do Airflow.
+
 ## Camada final
 
 A gold é uma tabela por operadora e trimestre com as métricas já calculadas

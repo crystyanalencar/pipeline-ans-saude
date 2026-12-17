@@ -109,6 +109,8 @@ x-airflow-common:
       condition: service_healthy
     postgres:
       condition: service_healthy
+    dw-schema:
+      condition: service_completed_successfully
 
 services:
   postgres:
@@ -148,7 +150,8 @@ services:
       POSTGRES_DB: ans
     volumes:
       - ${DW_DATA:-postgres-dw-volume}:/var/lib/postgresql/data
-      # Cria as tabelas da bronze só quando o volume está vazio.
+      # Cria as tabelas na primeira subida (volume vazio); em volume que já
+      # tem dados, quem aplica o mesmo DDL é o dw-schema, abaixo.
       - ./docker/postgres-dw/init:/docker-entrypoint-initdb.d:ro
     ports:
       - "127.0.0.1:5433:5432"
@@ -158,6 +161,27 @@ services:
       retries: 5
       start_period: 5s
     restart: always
+
+  # Aplica o DDL da bronze e do meta a cada subida, antes do Airflow. O initdb
+  # do Postgres só roda os scripts com o volume vazio, e um DW que já tem dados
+  # também precisa receber tabela nova. Os scripts são idempotentes (IF NOT
+  # EXISTS), então rodar de novo não altera o que já existe.
+  dw-schema:
+    image: postgres:16.15
+    environment:
+      PGHOST: postgres-dw
+      PGUSER: ${DW_USER:-ans}
+      PGPASSWORD: ${DW_PASSWORD:-ans}
+      PGDATABASE: ans
+      # Esconde os avisos "already exists, skipping" do IF NOT EXISTS.
+      PGOPTIONS: -c client_min_messages=warning
+    volumes:
+      - ./docker/postgres-dw/init:/sql:ro
+    entrypoint: ["sh", "-c", "for f in /sql/*.sql; do psql -v ON_ERROR_STOP=1 -q -f \"$$f\" || exit 1; done"]
+    depends_on:
+      postgres-dw:
+        condition: service_healthy
+    restart: "no"
 
   airflow-apiserver:
     <<: *airflow-common

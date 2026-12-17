@@ -25,9 +25,11 @@ docker compose up -d
 
 Na primeira vez o `airflow-init` constrói a imagem própria
 (`docker/Dockerfile`), cria o banco de metadados e o usuário da interface, e o
-banco do projeto cria as tabelas vazias da bronze
-(`docker/postgres-dw/init/01-bronze.sql`); mudança de coluna da bronze entra
-nesse script, que só roda com o volume vazio. Aguarde os serviços ficarem `healthy` (`docker compose ps`).
+serviço `dw-schema` aplica o DDL do banco do projeto
+(`docker/postgres-dw/init/`: tabelas da bronze e o registro de execuções em
+`meta`). Os scripts são idempotentes e rodam a cada `docker compose up`, então
+tabela nova chega também a um banco que já tem dados; mudança de coluna em
+tabela existente exige `ALTER TABLE` à mão. Aguarde os serviços ficarem `healthy` (`docker compose ps`).
 
 - Airflow: <http://localhost:8080>, usuário `airflow`, senha `airflow`.
 - Banco de dados do projeto (Postgres): `localhost:5433`, banco `ans`,
