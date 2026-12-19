@@ -37,3 +37,5 @@ vars:
   sinistralidade_min: 0.2
   sinistralidade_max: 1.5
   variacao_max: 0.5  # variação trimestral da receita por beneficiário
+  # Carga da contabilidade mais nova que isto ainda pode não estar na gold.
+  carga_recente_minutos: 120

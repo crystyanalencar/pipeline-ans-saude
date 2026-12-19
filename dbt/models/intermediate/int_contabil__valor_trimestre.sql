@@ -34,14 +34,26 @@ with contas as (
     from {{ ref('stg_ans__contabil') }}
     where left(cd_conta, 1) in ('3', '4')
     {% if is_incremental() %}
-      {#- Anos com algum trimestre carregado depois da última execução, lidos
-          da tabela de controle antes da consulta principal. Os trimestres
+      {#- Anos com algum trimestre cuja carga ainda não está aqui, lidos da
+          tabela de controle antes da consulta principal. Os trimestres
           desses anos entram no SQL como valores fixos, que o Postgres casa
-          com o índice de _trimestre da bronze. -#}
+          com o índice de _trimestre da bronze.
+
+          A comparação é trimestre a trimestre, e não com o maior
+          carregado_em: o maior é nulo se a tabela nasceu vazia, e passaria
+          por cima de uma carga que começou antes de outra e terminou depois.
+          O lateral com limit 1 lê uma linha por trimestre. -#}
       {%- set consulta -%}
-          select distinct extract(year from _trimestre)::int
-          from {{ source('ans', 'contabil_cargas') }}
-          where _carregado_em > (select max(carregado_em) from {{ this }})
+          select distinct extract(year from carga._trimestre)::int
+          from {{ source('ans', 'contabil_cargas') }} as carga
+          left join lateral (
+              select destino.carregado_em
+              from {{ this }} as destino
+              where destino.ano = extract(year from carga._trimestre)::int
+                and destino.trimestre = carga._trimestre
+              limit 1
+          ) as atual on true
+          where atual.carregado_em is distinct from carga._carregado_em
           order by 1
       {%- endset -%}
       {%- set anos = run_query(consulta).columns[0].values() if execute else [] %}

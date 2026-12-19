@@ -242,6 +242,20 @@ banco que já tinha dados não recebia as tabelas novas (canceladas, registro de
 execuções). Passei a aplicar o mesmo DDL idempotente num serviço que roda a
 cada subida, antes do Airflow.
 
+## Teste do zero
+
+Subi um clone novo seguindo só o README, e a gold ficou vazia com todas as
+execuções verdes. O cadastro chegou primeiro e disparou o dbt, a tabela de
+valores por trimestre nasceu sem linhas, e o incremental, que buscava cargas
+mais novas que a última gravada, comparava com nulo e nunca achava nada. Passei
+a comparar a carga de cada trimestre, o que também pega a que começou antes de
+outra e terminou depois, e criei um teste que reprova se um trimestre carregado
+não chegar à gold.
+
+O mesmo teste mostrou que o README não dizia para ativar as DAGs. Mantive as
+DAGs pausadas na criação e documentei o comando, em vez de ativá-las sozinhas,
+para subir a pilha não começar a baixar dados sem quem sobe pedir.
+
 ## Camada final
 
 A gold é uma tabela por operadora e trimestre com as métricas já calculadas
