@@ -20,8 +20,13 @@ Suplementar), orquestrado com Apache Airflow e transformado com dbt.
 ```bash
 git clone https://github.com/crystyanalencar/pipeline-ans-saude.git
 cd pipeline-ans-saude
+echo "AIRFLOW_UID=$(id -u)" > .env
 docker compose up -d
 ```
+
+O `.env` com o seu usuário é para Linux e WSL: sem ele o projeto sobe igual,
+mas o `airflow-init` passa as pastas do clone para o usuário 50000, e editar ou
+apagar um arquivo passa a exigir `sudo`. No macOS a linha é dispensável.
 
 Na primeira vez o `airflow-init` constrói a imagem própria
 (`docker/Dockerfile`), cria o banco de metadados e o usuário da interface, e o
@@ -38,13 +43,47 @@ tabela existente exige `ALTER TABLE` à mão. Aguarde os serviços ficarem `heal
 São credenciais de desenvolvimento local, com valores padrão no próprio
 `docker-compose.yaml`.
 
-### Configuração opcional (`.env`)
+### Carregar os dados
 
-Sem `.env` o projeto sobe com os padrões. Para personalizar:
+As DAGs nascem pausadas. Antes de ativar, confira se o Airflow já leu as cinco
+(`ingestao_beneficiarios`, `ingestao_cadop`, `ingestao_contabil`,
+`revisao_contabil` e `transformacao_dbt`); se faltar alguma, espere um minuto e
+repita:
 
 ```bash
-cp .env.example .env
+docker compose exec airflow-scheduler airflow dags list
 ```
+
+Com as cinco na lista, ative todas:
+
+```bash
+docker compose exec airflow-scheduler airflow dags unpause --treat-dag-id-as-regex -y '.*'
+```
+
+Ative depois das 08:00 de Brasília. Antes disso, a primeira execução do cadastro
+é a do dia anterior e falha, porque a ANS só publica a foto do dia; a execução
+das 08:00 faz a carga normalmente.
+
+Ao serem ativadas, as ingestões do cadastro, dos beneficiários e do último
+trimestre da contabilidade já rodam uma vez, e cada carga dispara a
+`transformacao_dbt`. As primeiras execuções podem trazer a gold ainda sem
+linhas, até a contabilidade chegar. Para ter também os 12 meses anteriores
+(sinistralidade de 12 meses e variação entre trimestres), carregue os últimos
+cinco trimestres, cerca de 2 minutos:
+
+```bash
+docker compose exec airflow-scheduler airflow backfill create \
+  --dag-id ingestao_contabil --from-date 2025-10-01 --to-date $(date +%F) \
+  --max-active-runs 2
+```
+
+O histórico completo, desde 2017, está em
+[Carregar o histórico da contabilidade](#carregar-o-histórico-da-contabilidade).
+
+### Configuração opcional (`.env`)
+
+Sem `.env` o projeto sobe com os padrões. Para personalizar, acrescente ao
+`.env` (o `.env.example` traz o modelo):
 
 - `AIRFLOW_UID`: no Linux/WSL, use o seu usuário (`id -u`), para que os
   arquivos criados pelo Airflow (logs) não fiquem com outro dono.
@@ -53,6 +92,7 @@ cp .env.example .env
 - `DW_USER` / `DW_PASSWORD`: credenciais do banco do projeto.
 - `AIRFLOW_PORT`: porta da interface do Airflow no host (padrão `8080`), se
   ela já estiver ocupada.
+- `DW_HOST_PORT`: porta do banco do projeto no host (padrão `5433`).
 
 ### Depois de mudar o `docker/Dockerfile`
 
@@ -71,7 +111,7 @@ por trimestre, duas de cada vez; cerca de 40 minutos e 4 GB no banco):
 
 ```bash
 docker compose exec airflow-scheduler airflow backfill create \
-  --dag-id ingestao_contabil --from-date 2017-04-01 --to-date <hoje> \
+  --dag-id ingestao_contabil --from-date 2017-04-01 --to-date $(date +%F) \
   --max-active-runs 2
 ```
 
@@ -120,7 +160,8 @@ docker compose exec postgres-dw psql -U ans -d ans -c "
 
 A `transformacao_dbt` roda o `dbt source freshness` antes dos modelos e o
 `dbt docs generate` depois de todos. Fonte atrasada deixa a task de frescor
-vermelha, mas não impede a transformação. O resultado fica em
+vermelha, mas não impede a transformação. É o esperado até a primeira carga de
+cada fonte. O resultado fica em
 `dbt/target/sources.json` e o site da documentação em `dbt/target/index.html`
 (o catálogo é o `catalog.json`, na mesma pasta; `dbt/target/` está fora do
 git). Para ver o site, no host da pilha:

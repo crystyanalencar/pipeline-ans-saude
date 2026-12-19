@@ -154,7 +154,7 @@ services:
       # tem dados, quem aplica o mesmo DDL é o dw-schema, abaixo.
       - ./docker/postgres-dw/init:/docker-entrypoint-initdb.d:ro
     ports:
-      - "127.0.0.1:5433:5432"
+      - "127.0.0.1:${DW_HOST_PORT:-5433}:5432"
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "${DW_USER:-ans}", "-d", "ans"]
       interval: 10s
