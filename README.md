@@ -1,10 +1,181 @@
 # pipeline-ans-saude
 
-Pipeline de dados sobre os dados abertos da ANS (Agência Nacional de Saúde
-Suplementar), orquestrado com Apache Airflow e transformado com dbt.
+**Dá para confiar nos números que as Unimeds mandam à ANS?** Este pipeline
+responde com dados públicos: para cada Unimed e trimestre, quanto entra de
+receita, quanto sai de custo assistencial, quanto isso dá por beneficiário e
+onde os dados não batem.
 
-> Em construção. Documentação completa (problema, arquitetura, decisões) a
-> caminho.
+Trabalho final da disciplina Orquestração de Workflows (PUC Minas), com Apache
+Airflow, dbt e Postgres, tudo em Docker. Para rodar, vá direto a
+[Como subir do zero](#como-subir-do-zero).
+
+<!-- VIDEO: ao publicar, trocar LINK e tirar esta marcação de comentário.
+**Vídeo de apresentação (9 min):** [assistir](LINK). Não precisa de login.
+-->
+
+## Resultado
+
+A tabela final tem 10.440 linhas: 290 Unimeds, ativas e canceladas, em 39
+trimestres (1T2017 a 3T2026). As cinco maiores por receita no 3T2026:
+
+| Operadora | Receita (R$ mi) | Custo assistencial (R$ mi) | Sinistralidade em 12 meses | Custo por beneficiário/mês (R$) |
+|---|--:|--:|--:|--:|
+| Unimed Belo Horizonte | 2.205 | 1.698 | 76,8% | 349 |
+| Unimed CNU (Central Nacional) | 2.032 | 1.336 | 70,3% | 260 |
+| Unimed Porto Alegre | 1.260 | 1.127 | 86,4% | 572 |
+| Unimed Curitiba | 1.135 | 994 | 84,8% | 485 |
+| Unimed Fortaleza | 867 | 762 | 86,7% | 695 |
+
+Sinistralidade é a parte da receita gasta com atendimento. A mediana das
+Unimeds no 3T2026, em 12 meses, é de 79,3%.
+
+**A resposta:** na maior parte, sim. Das 10.440 linhas, 615 (5,9%) têm alguma
+marcação. Cada problema vira uma linha em `gold.inconsistencias`, com o motivo:
+
+| Problema | Ocorrências | Operadoras |
+|---|--:|--:|
+| Receita por beneficiário variou mais de 50% de um trimestre para o outro | 374 | 161 |
+| Sinistralidade fora da faixa de 20% a 150% | 190 | 65 |
+| Receita ou custo zerado ou negativo | 187 | 63 |
+| Contabilidade sem beneficiários no trimestre | 65 | 27 |
+| Operadora com contabilidade e sem cadastro | 9 | 9 |
+| Conta que não fecha com a soma das filhas | 1 | 1 |
+
+Uma linha pode ter mais de um problema. A marcação indica o que conferir, não
+prova erro da operadora. O item "sem cadastro" olha todas as operadoras da ANS,
+não só as Unimeds.
+
+Números da carga de 19/12/2026. Eles mudam quando a ANS publica ou corrige
+dados.
+
+## O problema
+
+As operadoras de plano de saúde enviam cadastro, contabilidade e número de
+beneficiários à ANS (Agência Nacional de Saúde Suplementar), que publica tudo
+em [dados abertos](https://dadosabertos.ans.gov.br/FTP/PDA/). Comparar
+operadoras com esses arquivos dá trabalho:
+
+- são três fontes separadas, cada uma com seu ritmo de publicação;
+- o cadastro é uma foto do dia: quando algo muda, a versão anterior some;
+- a contabilidade vem acumulada no ano e mudou de formato desde 2017;
+- a ANS republica trimestres corrigidos com o mesmo nome de arquivo;
+- os dados têm erros reais, que distorcem a comparação sem aviso.
+
+Escolhi as Unimeds porque são centenas de cooperativas independentes, cada uma
+com registro próprio na ANS, o que torna natural comparar uma com a outra.
+
+## Arquitetura
+
+O projeto junta dois temas do enunciado: **arquitetura medalhão** (bronze,
+silver e gold) e **CDC**, a captura de mudanças, no cadastro.
+
+```mermaid
+flowchart LR
+  subgraph ans["Dados abertos da ANS"]
+    f1["Cadastro<br/>ativas e canceladas"]
+    f2["Contabilidade<br/>trimestral"]
+    f3["Beneficiários<br/>mensal"]
+  end
+
+  subgraph ing["Airflow: ingestão"]
+    d1["ingestao_cadop<br/>todo dia, 08:00"]
+    d2["ingestao_contabil<br/>1 execução por trimestre"]
+    d4["revisao_contabil<br/>segunda, 09:00"]
+    d3["ingestao_beneficiarios<br/>todo dia, 08:30"]
+  end
+
+  subgraph dw["Postgres do projeto"]
+    b[("bronze<br/>dado como a ANS publica")]
+    s[("silver e snapshots<br/>dado limpo e histórico")]
+    g[("gold<br/>métricas e inconsistências")]
+    m[("meta.execucoes<br/>falhas e novas tentativas")]
+  end
+
+  t["transformacao_dbt<br/>dbt + testes, via Cosmos"]
+
+  f1 --> d1
+  f2 --> d2
+  f2 --> d4
+  f3 --> d3
+  d1 --> b
+  d2 --> b
+  d4 --> b
+  d3 --> b
+  b -- "carga concluída<br/>dispara (asset)" --> t
+  t --> s
+  s --> g
+  ing -. "callbacks" .-> m
+  t -. "callbacks" .-> m
+```
+
+| Camada | O que guarda |
+|---|---|
+| `bronze` | O dado como veio, em texto, com a data da carga. O cadastro guarda uma foto por dia |
+| `snapshots` | O CDC: cada versão do cadastro de uma operadora, com início e fim de validade |
+| `silver` | Dado tipado e limpo, com os formatos antigos e novos da contabilidade unificados e o valor de cada trimestre separado do acumulado |
+| `gold` | `fct_operadora_trimestre` (métricas), `dim_operadoras` (cadastro com histórico) e `inconsistencias` |
+
+A transformação não tem horário. Cada carga, ao terminar, avisa o Airflow que a
+bronze mudou (um *asset*), e isso dispara o dbt. Cada modelo é uma task, seguida
+dos seus testes: se um teste estrutural falha, o que depende daquele modelo não
+roda.
+
+### Como cada requisito é atendido
+
+| Requisito | No projeto |
+|---|---|
+| Agendamento ou trigger | Ingestões por cron; transformação por evento, quando a bronze é atualizada |
+| Resiliência | 3 novas tentativas com espera crescente nas ingestões, limite de 30 minutos por execução e callbacks de falha. [Testado tirando a ANS do ar](docs/evidencias/README.md#3-resiliência-a-falhas) |
+| Idempotência | Apagar e gravar na mesma transação; testes automáticos carregam cada fonte duas vezes e comparam o resultado |
+| Modularidade | Uma DAG por fonte, lógica de carga em módulos próprios e uma task por modelo do dbt |
+| Persistência | Postgres próprio, separado do banco interno do Airflow |
+| Observabilidade | Interface do Airflow, falhas e novas tentativas em `meta.execucoes`, frescor das fontes e documentação do dbt |
+
+## Ferramentas e por que cada uma
+
+| Ferramenta | Por que escolhi | O que descartei |
+|---|---|---|
+| **Apache Airflow 3.4.0**, com Celery | O trabalho é em lote, com calendário, histórico a recarregar (backfill) e camadas que dependem umas das outras. O Airflow 2 está em fim de vida desde abril de 2026 | Prefect, que usei em outra atividade da disciplina: aqui, a integração com o dbt pelo Cosmos pesou mais |
+| **dbt Core 1.12.8** | Transformação em SQL com testes, histórico (`snapshot`) e documentação no mesmo projeto | |
+| **Astronomer Cosmos 1.16.0** | Transforma cada modelo do dbt numa task: vejo e refaço só o que falhou | Um `dbt build` numa task só, mais rápido, mas uma caixa-preta |
+| **Postgres 16.15** | Vários contêineres gravam ao mesmo tempo | DuckDB, que é um arquivo e tem problema de concorrência nesse uso |
+| **Docker Compose** | Sobe tudo com um comando, com versões fixas | |
+
+O MLflow é opcional no enunciado e ficou de fora: o projeto não treina modelo.
+
+## Decisões técnicas
+
+As que mais pesaram. O relato completo, com o que deu errado no caminho, está em
+[`docs/decisoes.md`](docs/decisoes.md).
+
+- **CDC comparando fotos.** O cadastro não tem coluna de última atualização,
+  então não há como pedir "só o que mudou". Guardo a foto de cada dia, e o
+  `dbt snapshot` compara uma com a anterior (estratégia `check`).
+- **Idempotência por substituição.** Cada carga apaga e regrava a sua fatia (o
+  dia, o trimestre ou o arquivo inteiro) numa única transação. Se cair no meio,
+  vale o que estava antes. A DAG do cadastro recusa refazer um dia passado,
+  porque gravaria a foto de hoje com data antiga.
+- **Erro de estrutura bloqueia, erro de negócio aparece.** Chave duplicada ou
+  campo obrigatório vazio impede a publicação. Já uma sinistralidade estranha é
+  publicada com marcação: se todo erro da fonte bloqueasse, a gold nunca sairia;
+  se eu apagasse a linha, ninguém saberia do problema.
+- **Só baixa o que mudou.** Beneficiários, canceladas e republicações da
+  contabilidade são conferidos pela data de publicação do arquivo. Sem novidade,
+  nada é recarregado.
+- **Transformação separada da ingestão.** Com o dbt disparado pela carga, ele
+  nunca roda sobre dado pela metade nem depende de adivinhar um horário.
+- **Teste do zero.** Subi um clone novo seguindo só este README: tudo ficou
+  verde e a gold estava vazia. Corrigi a causa e criei um teste que reprova se
+  um trimestre carregado não chegar à gold.
+
+### Limitações
+
+- O histórico do cadastro começa na primeira foto guardada, porque a ANS não
+  publica as anteriores. Trimestres mais antigos usam a primeira versão
+  conhecida.
+- As falhas ficam registradas no banco, mas ninguém recebe aviso por e-mail ou
+  mensagem.
+- As credenciais padrão servem só para uso local.
 
 ## Como subir do zero
 
@@ -196,3 +367,15 @@ docker compose down
 
 Não use `docker compose down -v`: o `-v` apaga os volumes, com os dados dos
 bancos.
+
+## Estrutura do repositório
+
+```
+dags/                 DAGs e módulos de carga de cada fonte
+dbt/                  modelos, snapshot, plano de contas e testes de dados
+docker/               imagem do Airflow e DDL do banco do projeto
+docs/decisoes.md      relato das decisões
+docs/evidencias/      prints do pipeline rodando
+tests/                testes em Python das cargas e dos callbacks
+docker-compose.yaml   todos os serviços
+```
