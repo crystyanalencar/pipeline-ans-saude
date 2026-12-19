@@ -83,6 +83,9 @@ with DbtDag(
     freshness = BashOperator(
         task_id="dbt_source_freshness",
         bash_command=f"{DBT_BIN} source freshness {DBT_ARGS}",
+        # Fonte atrasada continua atrasada dois minutos depois: tentar de novo
+        # só seguraria os modelos.
+        retries=0,
     )
     freshness >> raizes
     for raiz in raizes:
