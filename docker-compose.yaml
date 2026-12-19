@@ -121,8 +121,10 @@ services:
       POSTGRES_DB: airflow
     volumes:
       - postgres-db-volume:/var/lib/postgresql/data
+    # Pela rede (-h), e não pelo socket: na primeira subida a imagem liga um
+    # servidor temporário, que só atende pelo socket e é desligado em seguida.
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "airflow"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "airflow"]
       interval: 10s
       retries: 5
       start_period: 5s
@@ -155,8 +157,10 @@ services:
       - ./docker/postgres-dw/init:/docker-entrypoint-initdb.d:ro
     ports:
       - "127.0.0.1:${DW_HOST_PORT:-5433}:5432"
+    # Pela rede (-h), e não pelo socket: na primeira subida a imagem liga um
+    # servidor temporário, que só atende pelo socket e é desligado em seguida.
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "${DW_USER:-ans}", "-d", "ans"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "${DW_USER:-ans}", "-d", "ans"]
       interval: 10s
       retries: 5
       start_period: 5s

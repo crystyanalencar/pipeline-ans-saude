@@ -256,6 +256,12 @@ O mesmo teste mostrou que o README não dizia para ativar as DAGs. Mantive as
 DAGs pausadas na criação e documentei o comando, em vez de ativá-las sozinhas,
 para subir a pilha não começar a baixar dados sem quem sobe pedir.
 
+Repeti o teste em outra máquina, um notebook x86, e a primeira subida falhou: o
+healthcheck do Postgres aprovou o servidor temporário que a imagem usa para
+criar o banco, e o serviço seguinte encontrou a conexão recusada. Era uma
+corrida, que na VM não tinha aparecido. Passei a checar pela rede, onde só o
+servidor definitivo atende, e refiz a subida do zero com a carga completa.
+
 ## Camada final
 
 A gold é uma tabela por operadora e trimestre com as métricas já calculadas
