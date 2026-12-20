@@ -10,9 +10,7 @@ Trabalho final da disciplina Orquestração de Workflows (PUC Minas), com Apache
 Airflow, dbt e Postgres, tudo em Docker. Para rodar, vá direto a
 [Como subir do zero](#como-subir-do-zero).
 
-<!-- VIDEO: ao publicar, trocar LINK e tirar esta marcação de comentário.
-**Vídeo de apresentação (9 min):** [assistir](LINK). Não precisa de login.
--->
+**Vídeo de apresentação (10 min):** [assistir](https://youtu.be/EOOnbflKZww). Não precisa de login.
 
 ## O problema e o contexto
 
