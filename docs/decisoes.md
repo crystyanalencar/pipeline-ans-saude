@@ -50,7 +50,7 @@ fontes se sobrepõem.
 
 ## Infraestrutura
 
-Usei o Airflow 3.4.0 em vez da 2.9.3 vista em aula, porque todo o Airflow 2
+Usei o Airflow 3.4.0 em vez da 2.9.3 usada na disciplina, porque todo o Airflow 2
 está em fim de vida desde abril de 2026.
 
 Para integrar com o dbt, pedi uma pesquisa das opções e escolhi o Cosmos, que
@@ -87,7 +87,7 @@ A ANS reescreve o arquivo por volta das 06:30, então a DAG roda às 08:00 no
 horário de Brasília e grava a foto em `bronze.cadop` com a data de carga.
 Desliguei o `catchup` e a DAG recusa reexecutar uma run de outro dia, porque
 gravaria a foto de hoje com data antiga. A data sai no fuso de Brasília, já que
-o container está em UTC, problema que eu tinha visto na Atividade 03.
+o container está em UTC.
 
 Na bronze tudo entra como texto, e a tipagem fica para o dbt. O cabeçalho é
 conferido, para uma mudança de layout falhar em vez de gravar colunas trocadas.
@@ -108,7 +108,7 @@ execução.
 ## Projeto dbt
 
 O dbt usa um `profiles.yml` dentro do projeto, que também serve ao Cosmos, para
-eu poder rodar `dbt debug`, `run` e `test` à mão no container, exatamente como
+eu poder rodar `dbt debug`, `run` e `test` manualmente no container, exatamente como
 o Airflow roda. Descartei montar o perfil pelo Cosmos a partir da conexão
 `ans_dw`, que evitaria repetir a credencial, mas deixaria o dbt sem perfil na
 linha de comando. Para não ter valores em dois lugares, o `profiles.yml` só lê
@@ -196,11 +196,11 @@ do trimestre sai da diferença para o trimestre anterior do mesmo ano. O modelo
 é incremental por ano, porque republicar um trimestre muda os seguintes, e um
 teste confere a Unimed CNU contra os valores do levantamento.
 
-Recalcular um ano leva uns 5 minutos nesta VM, aceitável para uma carga
-trimestral; o histórico inteiro, uns 10. Sem trimestre novo ou republicado, o
-incremental não recalcula nada e o modelo roda em segundos. A chave única
-ficou num índice do banco, e não num teste do dbt, que varreria 15,7 milhões
-de linhas a cada execução.
+Recalcular um ano leva uns 5 minutos no ambiente de testes (2 vCPUs), aceitável
+para uma carga trimestral; o histórico inteiro, uns 10. Sem trimestre novo ou
+republicado, o incremental não recalcula nada e o modelo roda em segundos. A
+chave única ficou num índice do banco, e não num teste do dbt, que varreria
+15,7 milhões de linhas a cada execução.
 
 ## Beneficiários
 
@@ -257,11 +257,12 @@ O mesmo teste mostrou que o README não dizia para ativar as DAGs. Mantive as
 DAGs pausadas na criação e documentei o comando, em vez de ativá-las sozinhas,
 para subir a pilha não começar a baixar dados sem quem sobe pedir.
 
-Repeti o teste em outra máquina, um notebook x86, e a primeira subida falhou: o
-healthcheck do Postgres aprovou o servidor temporário que a imagem usa para
-criar o banco, e o serviço seguinte encontrou a conexão recusada. Era uma
-corrida, que na VM não tinha aparecido. Passei a checar pela rede, onde só o
-servidor definitivo atende, e refiz a subida do zero com a carga completa.
+Repeti o teste em outra arquitetura (x86_64; a primeira era ARM64), e a
+primeira subida falhou: o healthcheck do Postgres aprovou o servidor temporário
+que a imagem usa para criar o banco, e o serviço seguinte encontrou a conexão
+recusada. Era uma condição de corrida, que não tinha aparecido no primeiro
+ambiente. Passei a checar pela rede, onde só o servidor definitivo atende, e
+refiz a subida do zero com a carga completa.
 
 ## Camada final
 

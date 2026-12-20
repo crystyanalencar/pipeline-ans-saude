@@ -59,7 +59,7 @@ tasks em si levaram 8,8 s (download) e 0,7 s (carga).
 
 Falha simulada da fonte: o endereço da ANS foi apontado para lugar nenhum só
 dentro do worker (uma linha no `/etc/hosts` do contêiner), e a
-`ingestao_beneficiarios` foi disparada à mão. Com a primeira tentativa já
+`ingestao_beneficiarios` foi disparada manualmente. Com a primeira tentativa já
 falhada, a linha foi retirada, e a tentativa seguinte rodou sem intervenção.
 
 ### 05. Falha e nova tentativa agendada

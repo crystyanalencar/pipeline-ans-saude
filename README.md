@@ -29,11 +29,11 @@ em cada trimestre?", esbarra em uma dificuldade diferente em cada fonte:
 | **Contabilidade**, por trimestre | Os valores vêm acumulados no ano, o formato mudou desde 2017 e trimestres antigos são republicados com o mesmo nome | Unifica os formatos, separa o valor de cada trimestre e recarrega o que foi republicado |
 | **Beneficiários**, por mês | O ritmo é outro: para dividir o custo por pessoa, é preciso alinhar mês e trimestre | Usa o último mês do trimestre e calcula receita e custo por beneficiário |
 
-Feito à mão, esse trabalho se repetiria a cada publicação. Aqui ele roda sozinho
-e é conferido por testes antes de chegar à tabela final.
+Feito manualmente, esse trabalho se repetiria a cada publicação. O pipeline o
+executa de forma automática e o valida com testes antes da camada final.
 
-Escolhi as Unimeds porque são centenas de cooperativas independentes, cada uma
-com registro próprio na ANS, o que torna natural comparar uma com a outra.
+O recorte são as Unimeds: centenas de cooperativas independentes, cada uma com
+registro próprio na ANS, o que permite compará-las entre si.
 
 ## Resultado
 
@@ -130,71 +130,76 @@ roda.
 
 ### Como cada requisito é atendido
 
-| Requisito | No projeto |
+| Requisito | Implementação |
 |---|---|
 | Agendamento ou trigger | Ingestões por cron; transformação por evento, quando a bronze é atualizada |
-| Resiliência | 3 novas tentativas com espera crescente nas ingestões, limite de 30 minutos por execução e callbacks de falha. [Testado tirando a ANS do ar](docs/evidencias/README.md#3-resiliência-a-falhas) |
-| Idempotência | Apagar e gravar na mesma transação; testes automáticos carregam cada fonte duas vezes e comparam o resultado |
+| Resiliência | Três novas tentativas com backoff exponencial nas ingestões, limite de 30 minutos por task e callbacks de falha. [Evidência com a fonte indisponível](docs/evidencias/README.md#3-resiliência-a-falhas) |
+| Idempotência | Exclusão e inserção na mesma transação; testes automáticos carregam cada fonte duas vezes e comparam o resultado |
 | Modularidade | Uma DAG por fonte, lógica de carga em módulos próprios e uma task por modelo do dbt |
-| Persistência | Postgres próprio, separado do banco interno do Airflow |
+| Persistência | Postgres dedicado aos dados, separado do banco de metadados do Airflow |
 | Observabilidade | Interface do Airflow, falhas e novas tentativas em `meta.execucoes`, frescor das fontes e documentação do dbt |
 
 ## Ferramentas e por que cada uma
 
-| Ferramenta | Por que escolhi | O que descartei |
+| Ferramenta | Justificativa | Alternativa descartada |
 |---|---|---|
-| **Apache Airflow 3.4.0**, com Celery | O trabalho é em lote, com calendário, histórico a recarregar (backfill) e camadas que dependem umas das outras. O Airflow 2 está em fim de vida desde abril de 2026 | Prefect, que usei em outra atividade da disciplina: aqui, a integração com o dbt pelo Cosmos pesou mais |
+| **Apache Airflow 3.4.0**, com CeleryExecutor | Processamento em lote, com calendário, backfill e dependência entre camadas. A série 2 está em fim de vida desde abril de 2026 | Prefect: a integração do Airflow com o dbt, pelo Cosmos, atende melhor a este caso |
 | **dbt Core 1.12.8** | Transformação em SQL com testes, histórico (`snapshot`) e documentação no mesmo projeto | |
-| **Astronomer Cosmos 1.16.0** | Transforma cada modelo do dbt numa task: vejo e refaço só o que falhou | Um `dbt build` numa task só, mais rápido, mas uma caixa-preta |
-| **Postgres 16.15** | Vários contêineres gravam ao mesmo tempo | DuckDB, que é um arquivo e tem problema de concorrência nesse uso |
-| **Docker Compose** | Sobe tudo com um comando, com versões fixas | |
+| **Astronomer Cosmos 1.16.0** | Converte cada modelo do dbt em uma task, com retry e teste individuais | `dbt build` em uma única task: mais rápido, mas sem visibilidade nem reexecução por modelo |
+| **Postgres 16.15** | Aceita escrita concorrente de vários contêineres | DuckDB: banco em arquivo, sem escrita concorrente entre processos |
+| **Docker Compose** | Ambiente reproduzível, com versões fixas e um único comando de subida | |
 
-O MLflow é opcional no enunciado e ficou de fora: o projeto não treina modelo.
+O MLflow, opcional no enunciado, não foi usado porque o projeto não treina
+modelos.
 
 ## Decisões técnicas
 
-As que mais pesaram. O relato completo, com o que deu errado no caminho, está em
+Resumo das principais decisões. O histórico completo está em
 [`docs/decisoes.md`](docs/decisoes.md).
 
-- **CDC comparando fotos.** O cadastro não tem coluna de última atualização,
-  então não há como pedir "só o que mudou". Guardo a foto de cada dia, e o
-  `dbt snapshot` compara uma com a anterior (estratégia `check`).
-- **Idempotência por substituição.** Cada carga apaga e regrava a sua fatia (o
-  dia, o trimestre ou o arquivo inteiro) numa única transação. Se cair no meio,
-  vale o que estava antes. A DAG do cadastro recusa refazer um dia passado,
-  porque gravaria a foto de hoje com data antiga.
-- **Erro de estrutura bloqueia, valor atípico é sinalizado.** Chave duplicada ou
-  campo obrigatório vazio impede a publicação. Já uma sinistralidade fora da
-  faixa é publicada com sinalização: se todo valor atípico bloqueasse, a gold
-  nunca sairia; se eu apagasse a linha, a operadora sumiria da comparação.
-- **Só baixa o que mudou.** Beneficiários, canceladas e republicações da
-  contabilidade são conferidos pela data de publicação do arquivo. Sem novidade,
-  nada é recarregado.
-- **Transformação separada da ingestão.** Com o dbt disparado pela carga, ele
-  nunca roda sobre dado pela metade nem depende de adivinhar um horário.
-- **Teste do zero.** Subi um clone novo seguindo só este README: tudo ficou
-  verde e a gold estava vazia. Corrigi a causa e criei um teste que reprova se
-  um trimestre carregado não chegar à gold.
+- **CDC por comparação de snapshots.** O cadastro não tem coluna de última
+  atualização, o que impede a captura incremental por data. A bronze guarda uma
+  foto por dia, e o `dbt snapshot` compara as versões com a estratégia `check`.
+- **Idempotência por substituição de partição.** Cada carga exclui e regrava a
+  sua partição lógica (dia, trimestre ou arquivo inteiro) em uma única transação.
+  Em caso de falha, o rollback preserva o estado anterior. A `ingestao_cadop`
+  rejeita a reexecução de datas passadas, pois a fonte publica apenas a foto do
+  dia.
+- **Qualidade em dois níveis.** Falhas estruturais, como chave duplicada ou campo
+  obrigatório nulo, bloqueiam os modelos dependentes. Valores fora das regras de
+  negócio são publicados com sinalização, para que a operadora não desapareça da
+  comparação.
+- **Carga condicional.** Beneficiários, operadoras canceladas e republicações da
+  contabilidade são verificados pela data de publicação do arquivo. Sem
+  alteração, não há recarga.
+- **Ingestão e transformação desacopladas.** A transformação é disparada por
+  assets, e não por horário, e só inicia após o término bem-sucedido de uma
+  carga.
+- **Validação em ambiente limpo.** A instalação a partir de um clone novo expôs
+  um caso em que todas as execuções terminavam com sucesso e a gold ficava vazia.
+  Além da correção, o teste `contabilidade_chega_na_gold` passou a reprovar
+  quando um trimestre carregado não chega à camada final.
 
 ### Limitações
 
-- O histórico do cadastro começa na primeira foto guardada, porque a ANS não
+- O histórico do cadastro começa na primeira foto armazenada, porque a ANS não
   publica as anteriores. Trimestres mais antigos usam a primeira versão
   conhecida.
-- As falhas ficam registradas no banco, mas ninguém recebe aviso por e-mail ou
-  mensagem.
-- As credenciais padrão servem só para uso local.
+- As falhas são registradas no banco, sem notificação por e-mail ou mensagem.
+- As credenciais padrão destinam-se apenas a desenvolvimento local.
 
 ## Como subir do zero
 
 ### Pré-requisitos
 
-- Docker Engine com Docker Compose **2.24 ou mais recente**
-  (`docker compose version`).
-- Pelo menos 4 GB de memória para o Docker (8 GB recomendado).
-- Linux, WSL 2 ou macOS.
+| Item | Requisito |
+|---|---|
+| Docker Compose | 2.24 ou superior |
+| Memória disponível para o Docker | 4 GB no mínimo, 8 GB recomendados |
+| Disco | Cerca de 4 GB para o histórico completo da contabilidade, além das imagens |
+| Sistema | Linux ou WSL 2. Validado em x86_64 e ARM64 |
 
-### Subir
+### Instalação
 
 ```bash
 git clone https://github.com/crystyanalencar/pipeline-ans-saude.git
@@ -203,90 +208,72 @@ echo "AIRFLOW_UID=$(id -u)" > .env
 docker compose up -d
 ```
 
-O `.env` com o seu usuário é para Linux e WSL: sem ele o projeto sobe igual,
-mas o `airflow-init` passa as pastas do clone para o usuário 50000, e editar ou
-apagar um arquivo passa a exigir `sudo`. No macOS a linha é dispensável.
+`AIRFLOW_UID` define o UID dos processos do Airflow nos contêineres e o
+proprietário dos arquivos nos diretórios montados (como `dags/`, `logs/` e
+`config/`). Deve corresponder ao UID do usuário do host; sem a variável, é usado
+o padrão `50000`.
 
-Na primeira vez o `airflow-init` constrói a imagem própria
-(`docker/Dockerfile`), cria o banco de metadados e o usuário da interface, e o
-serviço `dw-schema` aplica o DDL do banco do projeto
-(`docker/postgres-dw/init/`: tabelas da bronze e o registro de execuções em
-`meta`). Os scripts são idempotentes e rodam a cada `docker compose up`, então
-tabela nova chega também a um banco que já tem dados; mudança de coluna em
-tabela existente exige `ALTER TABLE` à mão. Aguarde os serviços ficarem `healthy` (`docker compose ps`).
+Na primeira execução, dois serviços de inicialização preparam o ambiente:
 
-- Airflow: <http://localhost:8080>, usuário `airflow`, senha `airflow`.
-- Banco de dados do projeto (Postgres): `localhost:5433`, banco `ans`,
-  usuário `ans`, senha `ans`.
+| Serviço | Função |
+|---|---|
+| `airflow-init` | Constrói a imagem (`docker/Dockerfile`), migra o banco de metadados e cria o usuário da interface |
+| `dw-schema` | Aplica o DDL de `docker/postgres-dw/init/`: tabelas da bronze e `meta.execucoes` |
 
-São credenciais de desenvolvimento local, com valores padrão no próprio
-`docker-compose.yaml`.
+O DDL é idempotente e reaplicado a cada `docker compose up`. Ele cria tabelas
+novas em bancos existentes, mas não altera colunas de tabelas já criadas, o que
+requer `ALTER TABLE`.
 
-### Carregar os dados
-
-As DAGs nascem pausadas. Antes de ativar, confira se o Airflow já leu as cinco
-(`ingestao_beneficiarios`, `ingestao_cadop`, `ingestao_contabil`,
-`revisao_contabil` e `transformacao_dbt`); se faltar alguma, espere um minuto e
-repita:
+A instalação está concluída quando os oito serviços aparecem como `healthy`:
 
 ```bash
-docker compose exec airflow-scheduler airflow dags list
+docker compose ps
 ```
 
-Com as cinco na lista, ative todas:
+| Acesso | Endereço | Usuário / senha |
+|---|---|---|
+| Interface do Airflow | <http://localhost:8080> | `airflow` / `airflow` |
+| Postgres de dados (banco `ans`) | `localhost:5433` | `ans` / `ans` |
 
-```bash
-docker compose exec airflow-scheduler airflow dags unpause --treat-dag-id-as-regex -y '.*'
-```
+### Carga inicial
 
-Ative depois das 08:00 de Brasília. Antes disso, a primeira execução do cadastro
-é a do dia anterior e falha, porque a ANS só publica a foto do dia; a execução
-das 08:00 faz a carga normalmente.
+1. Verifique se as cinco DAGs foram registradas: `ingestao_beneficiarios`,
+   `ingestao_cadop`, `ingestao_contabil`, `revisao_contabil` e
+   `transformacao_dbt`. O registro pode levar cerca de um minuto após a subida.
 
-Ao serem ativadas, as ingestões do cadastro, dos beneficiários e do último
-trimestre da contabilidade já rodam uma vez, e cada carga dispara a
-`transformacao_dbt`. As primeiras execuções podem trazer a gold ainda sem
-linhas, até a contabilidade chegar. Para ter também os 12 meses anteriores
-(sinistralidade de 12 meses e variação entre trimestres), carregue os últimos
-cinco trimestres, cerca de 2 minutos:
+   ```bash
+   docker compose exec airflow-scheduler airflow dags list
+   ```
 
-```bash
-docker compose exec airflow-scheduler airflow backfill create \
-  --dag-id ingestao_contabil --from-date 2025-10-01 --to-date $(date +%F) \
-  --max-active-runs 2
-```
+2. Ative as DAGs, que são criadas pausadas:
 
-O histórico completo, desde 2017, está em
-[Carregar o histórico da contabilidade](#carregar-o-histórico-da-contabilidade).
+   ```bash
+   docker compose exec airflow-scheduler airflow dags unpause --treat-dag-id-as-regex -y '.*'
+   ```
 
-### Configuração opcional (`.env`)
+   A ativação inicia uma execução do cadastro, dos beneficiários e do último
+   trimestre da contabilidade. Cada carga concluída dispara a
+   `transformacao_dbt`; a gold permanece vazia até o término da carga da
+   contabilidade.
 
-Sem `.env` o projeto sobe com os padrões. Para personalizar, acrescente ao
-`.env` (o `.env.example` traz o modelo):
+3. Carregue os últimos cinco trimestres, necessários para a sinistralidade em 12
+   meses e a variação entre trimestres (cerca de 2 minutos):
 
-- `AIRFLOW_UID`: no Linux/WSL, use o seu usuário (`id -u`), para que os
-  arquivos criados pelo Airflow (logs) não fiquem com outro dono.
-- `FERNET_KEY`: chave que criptografa senhas de conexões no banco do Airflow.
-  Para gerar: `openssl rand -base64 32 | tr '+/' '-_'`.
-- `DW_USER` / `DW_PASSWORD`: credenciais do banco do projeto.
-- `AIRFLOW_PORT`: porta da interface do Airflow no host (padrão `8080`), se
-  ela já estiver ocupada.
-- `DW_HOST_PORT`: porta do banco do projeto no host (padrão `5433`).
+   ```bash
+   docker compose exec airflow-scheduler airflow backfill create \
+     --dag-id ingestao_contabil --from-date 2025-10-01 --to-date $(date +%F) \
+     --max-active-runs 2
+   ```
 
-### Depois de mudar o `docker/Dockerfile`
-
-```bash
-docker compose up -d --build
-```
-
-Só o `airflow-init` constrói a imagem; os demais serviços do Airflow usam a
-mesma imagem.
+> **Horário da primeira ativação:** antes das 08:00 (horário de Brasília), a
+> primeira execução da `ingestao_cadop` corresponde ao dia anterior e falha na
+> validação de data. A execução agendada das 08:00 realiza a carga.
 
 ### Carregar o histórico da contabilidade
 
-A `ingestao_contabil` cria uma run por trimestre no 1º dia do trimestre
-seguinte. Os trimestres anteriores, desde 2017, entram por backfill (uma run
-por trimestre, duas de cada vez; cerca de 40 minutos e 4 GB no banco):
+A `ingestao_contabil` cria uma execução por trimestre, no primeiro dia do
+trimestre seguinte. Os períodos anteriores, desde 2017, são carregados por
+backfill (cerca de 40 minutos e 4 GB no banco):
 
 ```bash
 docker compose exec airflow-scheduler airflow backfill create \
@@ -294,36 +281,44 @@ docker compose exec airflow-scheduler airflow backfill create \
   --max-active-runs 2
 ```
 
-Toda segunda a `revisao_contabil` recarrega os trimestres que a ANS
-republicou.
+Sem o histórico, a transformação é executada normalmente, e o teste
+`cnu_trimestres_de_referencia` emite um aviso sobre os trimestres de referência
+ausentes (2019 e 2T2026).
 
-Sem o backfill, a transformação roda, mas o teste
-`cnu_trimestres_de_referencia` avisa que os trimestres usados nas
-conferências da Unimed CNU (2019 e 2T2026) ainda não foram carregados.
+### Variáveis de ambiente
 
-### Beneficiários
+Todas são opcionais e definidas no arquivo `.env`. O `.env.example` serve de
+modelo.
 
-Ao ativar a `ingestao_beneficiarios`, a primeira run carrega o arquivo atual
-da ANS (série mensal desde 2017, cerca de 500 mil linhas, menos de um minuto).
-Depois ela confere todo dia e só recarrega quando a ANS publica uma
-competência nova.
+| Variável | Padrão | Descrição |
+|---|---|---|
+| `AIRFLOW_UID` | `50000` | UID dos processos do Airflow e proprietário dos arquivos montados |
+| `FERNET_KEY` | vazio | Chave de criptografia das conexões no banco de metadados. Geração: `openssl rand -base64 32 \| tr '+/' '-_'` |
+| `DW_USER`, `DW_PASSWORD` | `ans`, `ans` | Credenciais do Postgres de dados |
+| `AIRFLOW_PORT` | `8080` | Porta da interface do Airflow no host |
+| `DW_HOST_PORT` | `5433` | Porta do Postgres de dados no host |
 
-### Consultar o resultado
+## Operação
 
-A `gold.fct_operadora_trimestre` tem uma linha por Unimed e trimestre: receita
-(conta 311), custo assistencial (41), sinistralidade no trimestre e nos últimos
-12 meses, beneficiários médico-hospitalares e receita e custo por beneficiário
-por mês. Os dados da operadora vêm da `gold.dim_operadoras`, pela
-`operadora_sk`: ela inclui as Unimed já canceladas, com a situação (ativa ou
-cancelada) e o motivo do descredenciamento válidos em cada período.
+### DAGs
 
-Linhas fora de uma regra de negócio são publicadas, com
-`tem_inconsistencia = true` e uma coluna por regra. A
-`gold.inconsistencias` traz uma linha por ocorrência, com o tipo e o detalhe:
-contas 311 e 41 que não fecham com as filhas, sinistralidade fora de 20% a
-150%, variação atípica da receita por beneficiário, receita ou custo não
-positivo, trimestre sem beneficiários, contabilidade publicada depois do
-descredenciamento e operadora com contabilidade sem cadastro. Os limites ficam em `vars` no `dbt/dbt_project.yml`.
+| DAG | Agendamento | Comportamento |
+|---|---|---|
+| `ingestao_cadop` | Diário, 08:00 | Carrega a foto do cadastro e, se houver nova publicação, a lista de canceladas |
+| `ingestao_beneficiarios` | Diário, 08:30 | Carrega a série mensal (cerca de 500 mil linhas) quando há nova publicação |
+| `ingestao_contabil` | Dia 1º de janeiro, abril, julho e outubro, 08:00 | Aguarda a publicação do trimestre e realiza a carga |
+| `revisao_contabil` | Segunda-feira, 09:00 | Recarrega trimestres republicados pela ANS |
+| `transformacao_dbt` | Por asset | Executa freshness, modelos, snapshot, testes e documentação |
+
+Horários de Brasília.
+
+### Consulta aos resultados
+
+A `gold.fct_operadora_trimestre` tem uma linha por operadora e trimestre, com
+receita (conta 311), custo assistencial (conta 41), sinistralidade no trimestre e
+em 12 meses, beneficiários médico-hospitalares e valores mensais por
+beneficiário. Os atributos cadastrais vêm da `gold.dim_operadoras`, relacionada
+por `operadora_sk`, com a situação (ativa ou cancelada) vigente em cada período.
 
 ```bash
 docker compose exec postgres-dw psql -U ans -d ans -c "
@@ -335,31 +330,22 @@ docker compose exec postgres-dw psql -U ans -d ans -c "
   limit 10"
 ```
 
-### Frescor das fontes e documentação do dbt
+Linhas fora das regras de negócio têm `tem_inconsistencia = true` e uma coluna
+booleana por regra. A `gold.inconsistencias` detalha cada ocorrência. Regras
+aplicadas, com limites configuráveis em `vars` no `dbt/dbt_project.yml`:
 
-A `transformacao_dbt` roda o `dbt source freshness` antes dos modelos e o
-`dbt docs generate` depois de todos. Fonte atrasada deixa a task de frescor
-vermelha, mas não impede a transformação. É o esperado até a primeira carga de
-cada fonte. O resultado fica em
-`dbt/target/sources.json` e o site da documentação em `dbt/target/index.html`
-(o catálogo é o `catalog.json`, na mesma pasta; `dbt/target/` está fora do
-git). Para ver o site, no host da pilha:
+- fechamento das contas 311 e 41 com a soma das contas filhas;
+- sinistralidade entre 20% e 150%;
+- variação trimestral da receita por beneficiário de até 50%;
+- receita e custo positivos;
+- presença de beneficiários no trimestre;
+- contabilidade anterior ao descredenciamento;
+- operadora presente no cadastro de ativas ou de canceladas.
 
-```bash
-python3 -m http.server 8081 --directory dbt/target
-```
+### Monitoramento
 
-### Testes do código das DAGs
-
-```bash
-docker compose exec airflow-worker python -m unittest discover -s /opt/airflow/tests
-```
-
-Os testes de idempotência carregam cada fonte duas vezes num banco descartável
-(`ans_teste`), criado e apagado pelo próprio teste no `postgres-dw`; o DW
-precisa estar no ar.
-
-Falhas e novas tentativas das tasks ficam registradas em `meta.execucoes`:
+Falhas e novas tentativas são gravadas em `meta.execucoes` pelos callbacks do
+Airflow:
 
 ```bash
 docker compose exec postgres-dw psql -U ans -d ans -c "
@@ -367,23 +353,56 @@ docker compose exec postgres-dw psql -U ans -d ans -c "
   from meta.execucoes order by registrado_em desc limit 20"
 ```
 
-### Parar
+A `transformacao_dbt` executa `dbt source freshness` antes dos modelos e
+`dbt docs generate` ao final. Uma fonte atrasada marca a task de freshness como
+falha, sem bloquear a transformação; esse estado é esperado até a primeira carga
+de cada fonte. Os artefatos são gravados em `dbt/target/`, fora do controle de
+versão:
+
+| Artefato | Conteúdo |
+|---|---|
+| `sources.json` | Resultado do freshness |
+| `index.html`, `catalog.json` | Site e catálogo da documentação |
+
+Para servir a documentação em <http://localhost:8081>:
+
+```bash
+python3 -m http.server 8081 --directory dbt/target
+```
+
+### Testes
+
+```bash
+docker compose exec airflow-worker python -m unittest discover -s /opt/airflow/tests
+```
+
+Os testes de idempotência usam o banco temporário `ans_teste`, criado e removido
+pela própria suíte no `postgres-dw`, que precisa estar em execução.
+
+### Atualização da imagem
+
+Após alterações no `docker/Dockerfile`:
+
+```bash
+docker compose up -d --build
+```
+
+### Encerramento
 
 ```bash
 docker compose down
 ```
 
-Não use `docker compose down -v`: o `-v` apaga os volumes, com os dados dos
-bancos.
+A opção `-v` remove também os volumes e, com eles, todos os dados carregados.
 
 ## Estrutura do repositório
 
 ```
 dags/                 DAGs e módulos de carga de cada fonte
 dbt/                  modelos, snapshot, plano de contas e testes de dados
-docker/               imagem do Airflow e DDL do banco do projeto
-docs/decisoes.md      relato das decisões
-docs/evidencias/      prints do pipeline rodando
+docker/               imagem do Airflow e DDL do banco de dados
+docs/decisoes.md      histórico das decisões de projeto
+docs/evidencias/      capturas de tela da execução
 tests/                testes em Python das cargas e dos callbacks
-docker-compose.yaml   todos os serviços
+docker-compose.yaml   definição dos serviços
 ```
