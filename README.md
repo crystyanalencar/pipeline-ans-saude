@@ -1,9 +1,10 @@
 # pipeline-ans-saude
 
-**Dá para confiar nos números que as Unimeds mandam à ANS?** Este pipeline
-responde com dados públicos: para cada Unimed e trimestre, quanto entra de
-receita, quanto sai de custo assistencial, quanto isso dá por beneficiário e
-onde os dados não batem.
+**Custo e receita das Unimeds, trimestre a trimestre, com dados abertos da
+ANS.** O pipeline junta três fontes públicas que não foram feitas para trabalhar
+juntas e entrega, para cada Unimed e trimestre, a receita, o custo assistencial,
+a sinistralidade e o custo por beneficiário, com histórico e conferência de
+qualidade.
 
 Trabalho final da disciplina Orquestração de Workflows (PUC Minas), com Apache
 Airflow, dbt e Postgres, tudo em Docker. Para rodar, vá direto a
@@ -12,6 +13,27 @@ Airflow, dbt e Postgres, tudo em Docker. Para rodar, vá direto a
 <!-- VIDEO: ao publicar, trocar LINK e tirar esta marcação de comentário.
 **Vídeo de apresentação (9 min):** [assistir](LINK). Não precisa de login.
 -->
+
+## O problema e o contexto
+
+As operadoras de plano de saúde enviam cadastro, contabilidade e número de
+beneficiários à ANS (Agência Nacional de Saúde Suplementar), que publica tudo em
+[dados abertos](https://dadosabertos.ans.gov.br/FTP/PDA/). É o material
+necessário para acompanhar custo e receita do setor, mas ele não vem pronto para
+análise. Uma pergunta simples, como "quanto esta Unimed gastou por beneficiário
+em cada trimestre?", esbarra em uma dificuldade diferente em cada fonte:
+
+| Fonte | Dificuldade | O que o pipeline faz |
+|---|---|---|
+| **Cadastro**, todo dia | Traz só a situação de hoje: quando uma operadora muda de nome ou de cidade, a versão anterior some | Guarda uma foto por dia e monta o histórico (CDC) |
+| **Contabilidade**, por trimestre | Os valores vêm acumulados no ano, o formato mudou desde 2017 e trimestres antigos são republicados com o mesmo nome | Unifica os formatos, separa o valor de cada trimestre e recarrega o que foi republicado |
+| **Beneficiários**, por mês | O ritmo é outro: para dividir o custo por pessoa, é preciso alinhar mês e trimestre | Usa o último mês do trimestre e calcula receita e custo por beneficiário |
+
+Feito à mão, esse trabalho se repetiria a cada publicação. Aqui ele roda sozinho
+e é conferido por testes antes de chegar à tabela final.
+
+Escolhi as Unimeds porque são centenas de cooperativas independentes, cada uma
+com registro próprio na ANS, o que torna natural comparar uma com a outra.
 
 ## Resultado
 
@@ -29,10 +51,11 @@ trimestres (1T2017 a 3T2026). As cinco maiores por receita no 3T2026:
 Sinistralidade é a parte da receita gasta com atendimento. A mediana das
 Unimeds no 3T2026, em 12 meses, é de 79,3%.
 
-**A resposta:** na maior parte, sim. Das 10.440 linhas, 615 (5,9%) têm alguma
-marcação. Cada problema vira uma linha em `gold.inconsistencias`, com o motivo:
+**Qualidade dos dados:** 9.825 das 10.440 linhas (94,1%) passaram em todas as
+conferências. As outras 615 são publicadas com sinalização, e cada ocorrência
+vira uma linha em `gold.inconsistencias`, com o motivo:
 
-| Problema | Ocorrências | Operadoras |
+| Ponto a conferir | Ocorrências | Operadoras |
 |---|--:|--:|
 | Receita por beneficiário variou mais de 50% de um trimestre para o outro | 374 | 161 |
 | Sinistralidade fora da faixa de 20% a 150% | 190 | 65 |
@@ -41,28 +64,13 @@ marcação. Cada problema vira uma linha em `gold.inconsistencias`, com o motivo
 | Operadora com contabilidade e sem cadastro | 9 | 9 |
 | Conta que não fecha com a soma das filhas | 1 | 1 |
 
-Uma linha pode ter mais de um problema. A marcação indica o que conferir, não
-prova erro da operadora. O item "sem cadastro" olha todas as operadoras da ANS,
-não só as Unimeds.
+Uma linha pode ter mais de um ponto. A sinalização pede contexto, não aponta erro
+da operadora: 25 das 27 sem beneficiários, por exemplo, são operadoras já
+canceladas que seguiram entregando a contabilidade. O item "sem cadastro" olha
+todas as operadoras da ANS, não só as Unimeds.
 
 Números da carga de 19/12/2026. Eles mudam quando a ANS publica ou corrige
 dados.
-
-## O problema
-
-As operadoras de plano de saúde enviam cadastro, contabilidade e número de
-beneficiários à ANS (Agência Nacional de Saúde Suplementar), que publica tudo
-em [dados abertos](https://dadosabertos.ans.gov.br/FTP/PDA/). Comparar
-operadoras com esses arquivos dá trabalho:
-
-- são três fontes separadas, cada uma com seu ritmo de publicação;
-- o cadastro é uma foto do dia: quando algo muda, a versão anterior some;
-- a contabilidade vem acumulada no ano e mudou de formato desde 2017;
-- a ANS republica trimestres corrigidos com o mesmo nome de arquivo;
-- os dados têm erros reais, que distorcem a comparação sem aviso.
-
-Escolhi as Unimeds porque são centenas de cooperativas independentes, cada uma
-com registro próprio na ANS, o que torna natural comparar uma com a outra.
 
 ## Arquitetura
 
@@ -155,10 +163,10 @@ As que mais pesaram. O relato completo, com o que deu errado no caminho, está e
   dia, o trimestre ou o arquivo inteiro) numa única transação. Se cair no meio,
   vale o que estava antes. A DAG do cadastro recusa refazer um dia passado,
   porque gravaria a foto de hoje com data antiga.
-- **Erro de estrutura bloqueia, erro de negócio aparece.** Chave duplicada ou
-  campo obrigatório vazio impede a publicação. Já uma sinistralidade estranha é
-  publicada com marcação: se todo erro da fonte bloqueasse, a gold nunca sairia;
-  se eu apagasse a linha, ninguém saberia do problema.
+- **Erro de estrutura bloqueia, valor atípico é sinalizado.** Chave duplicada ou
+  campo obrigatório vazio impede a publicação. Já uma sinistralidade fora da
+  faixa é publicada com sinalização: se todo valor atípico bloqueasse, a gold
+  nunca sairia; se eu apagasse a linha, a operadora sumiria da comparação.
 - **Só baixa o que mudou.** Beneficiários, canceladas e republicações da
   contabilidade são conferidos pela data de publicação do arquivo. Sem novidade,
   nada é recarregado.
@@ -309,9 +317,9 @@ por mês. Os dados da operadora vêm da `gold.dim_operadoras`, pela
 `operadora_sk`: ela inclui as Unimed já canceladas, com a situação (ativa ou
 cancelada) e o motivo do descredenciamento válidos em cada período.
 
-Linhas que quebram uma regra de negócio são publicadas, com
+Linhas fora de uma regra de negócio são publicadas, com
 `tem_inconsistencia = true` e uma coluna por regra. A
-`gold.inconsistencias` traz uma linha por problema, com o tipo e o detalhe:
+`gold.inconsistencias` traz uma linha por ocorrência, com o tipo e o detalhe:
 contas 311 e 41 que não fecham com as filhas, sinistralidade fora de 20% a
 150%, variação atípica da receita por beneficiário, receita ou custo não
 positivo, trimestre sem beneficiários, contabilidade publicada depois do
@@ -323,7 +331,7 @@ docker compose exec postgres-dw psql -U ans -d ans -c "
   from gold.fct_operadora_trimestre f
   join gold.dim_operadoras d using (operadora_sk)
   where f.trimestre = '2026-07-01'
-  order by f.sinistralidade_12m desc nulls last
+  order by f.receita desc nulls last
   limit 10"
 ```
 

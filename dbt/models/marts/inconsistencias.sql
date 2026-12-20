@@ -1,4 +1,4 @@
--- Onde os dados enviados à ANS não batem: uma linha por problema encontrado.
+-- Pontos a conferir nos dados publicados pela ANS: uma linha por ocorrência.
 -- As regras por operadora e trimestre vêm das colunas booleanas da
 -- fct_operadora_trimestre (definidas só lá); o fechamento de contas traz a
 -- conta e os valores; operadora sem cadastro vem da contabilidade inteira,

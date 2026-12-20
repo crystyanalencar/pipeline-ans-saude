@@ -98,7 +98,7 @@ models:
 
   - name: inconsistencias
     description: >
-      Uma linha por problema nos dados enviados à ANS: regras de negócio da
+      Uma linha por ponto a conferir nos dados da ANS: regras de negócio da
       fct_operadora_trimestre, contas 311 e 41 que não fecham com as filhas e
       operadoras com contabilidade sem cadastro.
     columns:

@@ -14,9 +14,10 @@ receita em saúde suplementar, em vez de um conjunto de dados de exemplo.
 Escolhi as Unimed porque são centenas de cooperativas independentes, cada uma
 com registro próprio na ANS, e compará-las entre si é natural. A pergunta é,
 para cada Unimed e trimestre, quanto entra de receita, quanto sai de custo
-assistencial, quanto isso dá por beneficiário e onde os dados enviados à ANS
-não batem. Por isso a camada final só é publicada depois dos testes, e o que
-falha vai para uma tabela de inconsistências.
+assistencial e quanto isso dá por beneficiário. Os dados são públicos, mas estão
+em três fontes com ritmos e formatos diferentes, e juntá-las é o problema que o
+pipeline resolve. A camada final só é publicada depois dos testes, e o que pede
+conferência vai para uma tabela de inconsistências.
 
 A prioridade do trabalho é dominar Airflow e dbt; o domínio de saúde serve às
 ferramentas, e um acréscimo de escopo só entra se exercitar um recurso delas
@@ -280,7 +281,7 @@ a sazonalidade e é a usada para comparar operadoras.
 
 ## Porta de qualidade
 
-O dado real da ANS tem erros, então nem todo teste pode bloquear: se
+Dado real traz valores atípicos, então nem todo teste pode bloquear: se
 bloqueasse, a gold nunca seria publicada. Separei dois níveis. Testes
 estruturais (chave única, não nulo, relacionamento, plano de contas,
 conferência da CNU) reprovam e o Cosmos não publica o que vem depois; regras
@@ -300,8 +301,8 @@ e está errado.
 
 ## Operadoras canceladas
 
-Só com o cadastro de ativas, a gold comparava as Unimed que sobreviveram até
-hoje, e 330 operadoras com contabilidade apareciam como sem cadastro. Passei a
+Só com o cadastro de ativas, a gold comparava apenas as Unimed ativas hoje,
+e 330 operadoras com contabilidade apareciam como sem cadastro. Passei a
 ingerir a lista de canceladas da ANS, que traz a data e o motivo do
 descredenciamento, num ramo próprio da DAG do cadastro: uma falha nele não
 impede a foto das ativas, que não pode ser refeita em outro dia.
